@@ -1,15 +1,219 @@
-// Learn more about Tauri commands at https://tauri.app/develop/calling-rust/
+use serde::Serialize;
+use std::path::PathBuf;
+use std::process::{Child, Command, Stdio};
+use std::sync::Mutex;
+use tauri::{Manager, State};
+use uuid::Uuid;
+use std::io;
+use std::thread;
+use std::time::{Duration, Instant};
+
+#[cfg(windows)]
+use std::os::windows::process::CommandExt;
+
+#[derive(Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+struct BackendConnection {
+    base_url: String,
+    session_token: String,
+}
+
+#[tauri::command]
+fn get_backend_connection(connection: State<'_, BackendConnection>) -> BackendConnection {
+    connection.inner().clone()
+}
+
+struct BackendProcess(Mutex<Option<Child>>);
+
 #[tauri::command]
 fn greet(name: &str) -> String {
     format!("Hello, {}! You've been greeted from Rust!", name)
 }
 
+fn start_backend(session_token: &str) -> std::io::Result<Child> {
+    let project_root = PathBuf::from(env!("CARGO_MANIFEST_DIR"))
+        .parent()
+        .expect("src-tauri must have a parent directory")
+        .to_path_buf();
+
+    let backend_dir = project_root.join("backend");
+    let python_path = backend_dir.join("venv").join("Scripts").join("python.exe");
+
+    let mut command = Command::new(python_path);
+
+    command
+        .current_dir(backend_dir)
+        .args([
+            "-m",
+            "uvicorn",
+            "main:app",
+            "--host",
+            "127.0.0.1",
+            "--port",
+            "8765",
+        ])
+        .env("ULTRON_SESSION_TOKEN", session_token)
+        .env("ULTRON_HOST", "127.0.0.1")
+        .env("ULTRON_PORT", "8765")
+        .env("PYTHONUNBUFFERED", "1")
+        .stdin(Stdio::null())
+        .stdout(Stdio::inherit())
+        .stderr(Stdio::inherit());
+
+    #[cfg(windows)]
+    command.creation_flags(0x08000000); // CREATE_NO_WINDOW
+
+    command.spawn()
+}
+
+fn wait_for_backend(
+    child: &mut Child,
+    base_url: &str,
+    session_token: &str,
+) -> io::Result<()> {
+    let client = reqwest::blocking::Client::builder()
+        .no_proxy()
+        .redirect(reqwest::redirect::Policy::none())
+        .timeout(Duration::from_secs(2))
+        .build()
+        .map_err(io::Error::other)?;
+
+    let deadline = Instant::now() + Duration::from_secs(30);
+    let health_url = format!("{base_url}/api/health");
+
+    loop {
+        if let Some(status) = child.try_wait()? {
+            return Err(io::Error::other(format!(
+                "Backend exited before becoming ready: {status}"
+            )));
+        }
+
+        if Instant::now() >= deadline {
+            return Err(io::Error::new(
+                io::ErrorKind::TimedOut,
+                "Backend did not become ready within 30 seconds",
+            ));
+        }
+
+        let response = client
+            .get(&health_url)
+            .header("X-Ultron-Token", session_token)
+            .send();
+
+        match response {
+            Ok(response) => {
+                if response.status() == reqwest::StatusCode::UNAUTHORIZED {
+                    return Err(io::Error::other(
+                        "Backend rejected the generated session token",
+                    ));
+                }
+
+                if response.status() != reqwest::StatusCode::OK {
+                    return Err(io::Error::other(format!(
+                        "Backend health returned HTTP {}",
+                        response.status()
+                    )));
+                }
+
+                let health: serde_json::Value =
+                    response.json().map_err(io::Error::other)?;
+
+                if health["status"] != "ok" || health["api_version"] != "v1" {
+                    return Err(io::Error::other(
+                        "Backend returned an unexpected health response",
+                    ));
+                }
+
+                if let Some(status) = child.try_wait()? {
+                    return Err(io::Error::other(format!(
+                        "Backend exited during readiness checking: {status}"
+                    )));
+                }
+
+                return Ok(());
+            }
+            Err(error) if error.is_connect() || error.is_timeout() => {
+                // Python may still be starting or running migrations.
+            }
+            Err(error) => {
+                return Err(io::Error::other(error));
+            }
+        }
+
+        thread::sleep(Duration::from_millis(200));
+    }
+}
+
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
-    tauri::Builder::default()
+    let app = tauri::Builder::default()
         .plugin(tauri_plugin_global_shortcut::Builder::new().build())
         .plugin(tauri_plugin_opener::init())
-        .invoke_handler(tauri::generate_handler![greet])
-        .run(tauri::generate_context!())
-        .expect("error while running tauri application");
+        .setup(|app| {
+    let session_token = format!(
+        "{}{}",
+        Uuid::new_v4().simple(),
+        Uuid::new_v4().simple(),
+    );
+
+    let base_url = "http://127.0.0.1:8765".to_string();
+
+    let mut child = start_backend(&session_token)?;
+
+    if let Err(error) =
+        wait_for_backend(&mut child, &base_url, &session_token)
+    {
+        // State hasn't been registered yet, so clean up here.
+        match child.try_wait() {
+            Ok(Some(_)) => {}
+            _ => {
+                if let Err(cleanup_error) = child.kill() {
+                    eprintln!("Could not stop backend: {cleanup_error}");
+                } else if let Err(cleanup_error) = child.wait() {
+                    eprintln!("Could not reap backend: {cleanup_error}");
+                }
+            }
+        }
+
+        return Err(error.into());
+    }
+
+    println!("Backend ready: authenticated health check passed");
+
+    app.manage(BackendProcess(Mutex::new(Some(child))));
+
+    app.manage(BackendConnection {
+        base_url,
+        session_token,
+    });
+
+    Ok(())
+})
+        .invoke_handler(tauri::generate_handler![greet, get_backend_connection,])
+        .build(tauri::generate_context!())
+        .expect("error while building Ultron");
+
+    app.run(|app_handle, event| {
+        if let tauri::RunEvent::Exit = event {
+            let process = app_handle.state::<BackendProcess>();
+
+            if let Ok(mut guard) = process.0.lock() {
+                if let Some(mut child) = guard.take() {
+                    match child.try_wait() {
+                        Ok(Some(_)) => {}
+                        Ok(None) => {
+                            if let Err(error) = child.kill() {
+                                eprintln!("Could not stop backend: {error}");
+                            } else if let Err(error) = child.wait() {
+                                eprintln!("Could not reap backend: {error}");
+                            }
+                        }
+                        Err(error) => {
+                            eprintln!("Could not inspect backend: {error}");
+                        }
+                    }
+                }
+            }
+        }
+    });
 }
