@@ -1,19 +1,17 @@
-import time
-import secrets
 import asyncio
 from contextlib import asynccontextmanager
 from pathlib import Path
 
 import uvicorn
-from fastapi import FastAPI, HTTPException, Depends
-from fastapi.security import APIKeyHeader
+from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
-from pydantic import BaseModel
 from alembic import command
 from alembic.config import Config
 
 import config
 from db.database import engine
+from routers import health
+from routers import command as command_router
 
 PROJECT_ROOT = Path(__file__).resolve().parent.parent
 
@@ -47,66 +45,23 @@ app.add_middleware(
         "http://tauri.localhost",
     ],
     allow_credentials=False,
-    allow_methods=["GET"],
+    allow_methods=["GET", "POST"],
     allow_headers=["X-Ultron-Token", "Content-Type"],
 )
 
-class Health(BaseModel):
-    status: str
-    version: str
-    api_version: str
-    uptime_sec: int
-    ai_mode: str
-    capabilities: list[str]
-    subsystems: dict
-    
-    
-STARTED_AT = time.monotonic()
-
-token_header = APIKeyHeader(
-    name = "X-Ultron-Token",
-    auto_error=False
+app.include_router(
+    health.router,
+    prefix="/api",
 )
-    
-def require_session_token(
-    submitted_token: str | None = Depends(token_header)
-):
-    if submitted_token is None:
-        raise HTTPException(
-            status_code=401,
-            detail="Missing or invalid session token"
-        )
-        
-    if not submitted_token:
-        raise HTTPException(
-            status_code=401,
-            detail="Missing or invalid session token"
-        )
-    if not secrets.compare_digest(submitted_token, config.SESSION_TOKEN):
-        raise HTTPException(
-            status_code=401,
-            detail="Invalid Session Token"
-        )
-        
-    
+
+app.include_router(
+    command_router.router,
+    prefix="/api"
+)
 @app.get("/api")
 def root_api() -> dict:
     return {"message": "Welcome to ULTRON API. What can we do for you!"}
 
-@app.get(
-    "/api/health",
-    dependencies=[Depends(require_session_token)],
-)
-def health_api() -> Health:
-    return {
-        "status": "ok",
-        "version": "0.1.0",
-        "api_version": "v1",
-        "uptime_sec": int(time.monotonic() - STARTED_AT),
-        "ai_mode": "offline",
-        "capabilities": [],
-        "subsystems":{}
-    }
     
 if __name__ == "__main__":
     uvicorn.run(app, host=config.HOST, port=config.PORT)
