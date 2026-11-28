@@ -6,7 +6,8 @@
     "linux"
   ],
   "windows": [
-    "main"
+    "dashboard",
+    "hud"
   ],
   "permissions": [
     "global-shortcut:default"

@@ -1,12 +1,15 @@
 use serde::Serialize;
+use std::io;
 use std::path::PathBuf;
 use std::process::{Child, Command, Stdio};
 use std::sync::Mutex;
-use tauri::{Manager, State};
-use uuid::Uuid;
-use std::io;
 use std::thread;
 use std::time::{Duration, Instant};
+use tauri::{Manager, State};
+use tauri_plugin_global_shortcut::{Code, GlobalShortcutExt, Modifiers, Shortcut, ShortcutState};
+use uuid::Uuid;
+
+mod backend_lifecycle;
 
 #[cfg(windows)]
 use std::os::windows::process::CommandExt;
@@ -66,11 +69,7 @@ fn start_backend(session_token: &str) -> std::io::Result<Child> {
     command.spawn()
 }
 
-fn wait_for_backend(
-    child: &mut Child,
-    base_url: &str,
-    session_token: &str,
-) -> io::Result<()> {
+fn wait_for_backend(child: &mut Child, base_url: &str, session_token: &str) -> io::Result<()> {
     let client = reqwest::blocking::Client::builder()
         .no_proxy()
         .redirect(reqwest::redirect::Policy::none())
@@ -115,8 +114,7 @@ fn wait_for_backend(
                     )));
                 }
 
-                let health: serde_json::Value =
-                    response.json().map_err(io::Error::other)?;
+                let health: serde_json::Value = response.json().map_err(io::Error::other)?;
 
                 if health["status"] != "ok" || health["api_version"] != "v1" {
                     return Err(io::Error::other(
@@ -146,49 +144,87 @@ fn wait_for_backend(
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
+    backend_lifecycle::protect_child_processes()
+        .expect("Could not enable Windows child-process cleanup");
     let app = tauri::Builder::default()
-        .plugin(tauri_plugin_global_shortcut::Builder::new().build())
+        .plugin(
+            tauri_plugin_global_shortcut::Builder::new()
+                .with_handler(|app, shortcut, event| {
+                    let hud_shortcut =
+                        Shortcut::new(Some(Modifiers::CONTROL | Modifiers::SHIFT), Code::Space);
+
+                    if shortcut != &hud_shortcut || event.state() != ShortcutState::Pressed {
+                        return;
+                    }
+
+                    let Some(hud) = app.get_webview_window("hud") else {
+                        eprintln!("Cannot open HUD: window 'hud' was not found");
+                        return;
+                    };
+
+                    if let Err(error) = hud.show() {
+                        eprintln!("Could not show HUD: {error}");
+                        return;
+                    }
+
+                    if let Err(error) = hud.unminimize() {
+                        eprintln!("Could not restore HUD: {error}");
+                        return;
+                    }
+
+                    if let Err(error) = hud.set_focus() {
+                        eprintln!("Could not focus HUD: {error}");
+                    }
+                })
+                .build(),
+        )
         .plugin(tauri_plugin_opener::init())
         .setup(|app| {
-    let session_token = format!(
-        "{}{}",
-        Uuid::new_v4().simple(),
-        Uuid::new_v4().simple(),
-    );
+            let hud_shortcut =
+                Shortcut::new(Some(Modifiers::CONTROL | Modifiers::SHIFT), Code::Space);
 
-    let base_url = "http://127.0.0.1:8765".to_string();
+            app.global_shortcut()
+                .register(hud_shortcut)
+                .map_err(|error| {
+                    io::Error::other(format!(
+                        "Could not register Ctrl+Shift+Space. \
+                        Another application may already use it: {error}"
+                    ))
+                })?;
+            let session_token = format!("{}{}", Uuid::new_v4().simple(), Uuid::new_v4().simple(),);
 
-    let mut child = start_backend(&session_token)?;
+            let base_url = "http://127.0.0.1:8765".to_string();
 
-    if let Err(error) =
-        wait_for_backend(&mut child, &base_url, &session_token)
-    {
-        // State hasn't been registered yet, so clean up here.
-        match child.try_wait() {
-            Ok(Some(_)) => {}
-            _ => {
-                if let Err(cleanup_error) = child.kill() {
-                    eprintln!("Could not stop backend: {cleanup_error}");
-                } else if let Err(cleanup_error) = child.wait() {
-                    eprintln!("Could not reap backend: {cleanup_error}");
+            backend_lifecycle::check_backend_port()?;
+            let mut child = start_backend(&session_token)?;
+
+            if let Err(error) = wait_for_backend(&mut child, &base_url, &session_token) {
+                // State hasn't been registered yet, so clean up here.
+                match child.try_wait() {
+                    Ok(Some(_)) => {}
+                    _ => {
+                        if let Err(cleanup_error) = child.kill() {
+                            eprintln!("Could not stop backend: {cleanup_error}");
+                        } else if let Err(cleanup_error) = child.wait() {
+                            eprintln!("Could not reap backend: {cleanup_error}");
+                        }
+                    }
                 }
+
+                return Err(error.into());
             }
-        }
 
-        return Err(error.into());
-    }
+            println!("Backend ready: authenticated health check passed");
 
-    println!("Backend ready: authenticated health check passed");
+            app.manage(BackendProcess(Mutex::new(Some(child))));
 
-    app.manage(BackendProcess(Mutex::new(Some(child))));
+            app.manage(BackendConnection {
+                base_url,
+                session_token,
+            });
 
-    app.manage(BackendConnection {
-        base_url,
-        session_token,
-    });
-
-    Ok(())
-})
+            Ok(())
+        })
         .invoke_handler(tauri::generate_handler![greet, get_backend_connection,])
         .build(tauri::generate_context!())
         .expect("error while building Ultron");

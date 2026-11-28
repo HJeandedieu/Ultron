@@ -11,9 +11,21 @@
   "app": {
     "windows": [
       {
-        "title": "ultron",
+        "title": "Ultron Control Center",
+        "label": "dashboard",
+        "width": 1521,
+        "height": 742,
+        "resizable": true,
+        "decorations": true,
+        "visible": true
+      },
+      {
+        "title": "Ultron",
+        "label": "hud",
         "width": 800,
-        "height": 600
+        "height": 600,
+        "resizable": false,
+        "visible": false
       }
     ],
     "security": {
