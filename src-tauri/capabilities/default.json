@@ -3,8 +3,5 @@
   "identifier": "default",
   "description": "Capability for dashboard",
   "windows": ["dashboard", "hud"],
-  "permissions": [
-    "core:default",
-    "opener:default"
-  ]
+  "permissions": ["core:default", "opener:default"]
 }

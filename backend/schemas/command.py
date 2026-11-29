@@ -25,3 +25,4 @@ class CommandResponse(BaseModel):
     reply: str
     card_type: Literal["TEXT_REPLY", "MUSIC_PLAYER", "STARTUP_PROMPT", "FILE_RESULTS", "SYSTEM_STATUS", "ACTION_PREVIEW", "JOB_STATUS"]
     payload: SystemStatusPayload | EmptyPayload
+    warnings: list[str] = Field(default_factory=list)
