@@ -179,6 +179,17 @@ pub fn run() {
                 .build(),
         )
         .plugin(tauri_plugin_opener::init())
+        .on_window_event(|window, event| {
+            if window.label() == "hud" {
+                if let tauri::WindowEvent::CloseRequested { api, .. } = event {
+                    api.prevent_close();
+                
+                    if let Err(error) = window.hide() {
+                        eprintln!("Could not hide HUD: {error}");
+                    }
+                }
+            }
+        })
         .setup(|app| {
             let hud_shortcut =
                 Shortcut::new(Some(Modifiers::CONTROL | Modifiers::SHIFT), Code::Space);

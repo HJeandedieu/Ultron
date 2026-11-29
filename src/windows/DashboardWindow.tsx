@@ -2,20 +2,19 @@ import { useEffect, useState } from "react";
 import { getHealth } from "../lib/api";
 import type { Health } from "../lib/types";
 
-type ConnectionState = 
-    | { status: "connecting" }
-    | { status: "connected"; health: Health }
-    | { status: "failed"; message: string }
-
+type ConnectionState =
+  | { status: "connecting" }
+  | { status: "connected"; health: Health }
+  | { status: "failed"; message: string };
 
 function DashboardWindow() {
-    const [connection, setConnection] = useState<ConnectionState>({
-        status: "connecting",
-    })
+  const [connection, setConnection] = useState<ConnectionState>({
+    status: "connecting",
+  });
 
-    const [attempt, setAttempt] = useState(0);
+  const [attempt, setAttempt] = useState(0);
 
-   useEffect(() => {
+  useEffect(() => {
     let cancelled = false;
 
     setConnection({ status: "connecting" });
@@ -81,9 +80,7 @@ function DashboardWindow() {
             </>
           )}
 
-          {connection.status === "failed" && (
-            <p>{connection.message}</p>
-          )}
+          {connection.status === "failed" && <p>{connection.message}</p>}
         </div>
 
         <button
@@ -97,7 +94,7 @@ function DashboardWindow() {
         </button>
       </section>
     </section>
-  )
+  );
 }
 
-export { DashboardWindow }
+export { DashboardWindow };
