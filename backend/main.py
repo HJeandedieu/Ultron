@@ -15,16 +15,24 @@ from routers import command as command_router
 from routers import events as events_router
 from routers import activity as activity_router
 
-PROJECT_ROOT = Path(__file__).resolve().parent.parent
+BACKEND_ROOT = Path(__file__).resolve().parent
 
 
 def run_database_migrations() -> None:
-    config_path = PROJECT_ROOT / "alembic.ini"
+    migration_directory = BACKEND_ROOT / "db" / "alembic"
 
-    if not config_path.is_file():
-        raise RuntimeError(f"Alembic configuration missing: {config_path}")
+    if not (migration_directory / "env.py").is_file():
+        raise RuntimeError(
+            f"Migration resources missing: {migration_directory}"
+        )
 
-    alembic_config = Config(str(config_path))
+    alembic_config = Config()
+    
+    alembic_config.set_main_option(
+        "script_location",
+        str(migration_directory).replace("%", "%%"),
+    )
+    
     command.upgrade(alembic_config, "head")
     
 @asynccontextmanager
