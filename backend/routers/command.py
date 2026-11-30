@@ -1,4 +1,5 @@
 import logging
+import anyio
 import uuid
 
 from fastapi import APIRouter, Depends, HTTPException
@@ -14,6 +15,7 @@ from schemas.command import (
     CommandResponse,
     SystemStatusPayload,
 )
+from events import broadcaster
 
 
 logger = logging.getLogger(__name__)
@@ -76,7 +78,7 @@ def command_post(
         )
 
     try:
-        save_command_result(
+        log_id = save_command_result(
             session,
             surface=request.surface,
             response=response,
@@ -100,6 +102,16 @@ def command_post(
                 "command_result": response.model_dump(mode="json"),
             },
         ) from None
+        
+    anyio.from_thread.run_sync(
+        broadcaster.publish,
+        "COMMAND_UPDATED",
+        {
+            "command_id": response.command_id,
+            "status": response.status,
+        },
+    )
+        
     if error_code is not None:
         raise HTTPException(
             status_code=500,

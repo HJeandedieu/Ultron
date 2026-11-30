@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import { ApiError, postCommand } from "@/lib/api";
 import type { CommandResponse, SystemStatusPayload } from "@/lib/types";
+import { useBackendEvents } from "@/hooks/useBackendEvents";
 
 import { MonitorActivity } from "lucide-react";
 import { Card, CardHeader, CardTitle } from "@/components/ui/card";
@@ -53,7 +54,7 @@ function HudWindow() {
       });
 
       setRequestStatus({ status: "processed", response });
-        } catch (error: unknown) {
+    } catch (error: unknown) {
       if (
         error instanceof ApiError &&
         error.code === "ACTIVITY_SAVE_FAILED" &&
@@ -94,12 +95,17 @@ function HudWindow() {
     };
   }, []);
 
-    const completedResponse =
+  const completedResponse =
     requestStatus.status === "processed" ||
     requestStatus.status === "persistence_failed"
       ? requestStatus.response
       : null;
 
+  const { status: eventsStatus, error: eventsError } = useBackendEvents(
+    (event) => {
+      console.log("Backend event:", event.event, event.event_id);
+    },
+  );
   return (
     <section>
       <h1>Ultron HUD</h1>
@@ -119,7 +125,7 @@ function HudWindow() {
           Submit
         </button>
       </form>
-            <div role="status" aria-live="polite">
+      <div role="status" aria-live="polite">
         {requestStatus.status === "processing" && "Running…"}
         {completedResponse?.reply}
       </div>
@@ -127,8 +133,7 @@ function HudWindow() {
       {(requestStatus.status === "failed" ||
         requestStatus.status === "persistence_failed") && (
         <p role="alert">
-          {requestStatus.status === "persistence_failed" &&
-            "Database error — "}
+          {requestStatus.status === "persistence_failed" && "Database error — "}
           {requestStatus.error}
         </p>
       )}
@@ -146,6 +151,10 @@ function HudWindow() {
             <SystemStatusCard payload={completedResponse.payload} />
           </Card>
         )}
+
+      <p role="status">Live updates: {eventsStatus}</p>
+
+      {eventsError && <p role="alert">{eventsError}</p>}
     </section>
   );
 }

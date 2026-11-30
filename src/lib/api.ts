@@ -4,11 +4,12 @@ import type {
   Health,
   CommandRequest,
   CommandResponse,
+  Activity,
 } from "./types";
 
 let connectionPromise: Promise<BackendConnection> | undefined;
 
-function getConnection(): Promise<BackendConnection> {
+export function getConnection(): Promise<BackendConnection> {
   if (!connectionPromise) {
     connectionPromise = invoke<BackendConnection>(
       "get_backend_connection",
@@ -104,7 +105,7 @@ async function createApiError(response: Response): Promise<ApiError> {
   );
 }
 
-async function apiRequest<T>(
+export async function apiRequest<T>(
   path: string,
   method: "POST" | "GET",
   body?: unknown,
@@ -170,4 +171,8 @@ export function getHealth(): Promise<Health> {
 
 export function postCommand(request: CommandRequest): Promise<CommandResponse> {
   return apiRequest<CommandResponse>("/api/command", "POST", request);
+}
+
+export function getActivityLog(): Promise<Activity[]> {
+  return apiRequest<Activity[]>("/api/logs", "GET");
 }
