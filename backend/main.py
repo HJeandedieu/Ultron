@@ -12,6 +12,8 @@ import config
 from db.database import engine
 from routers import health
 from routers import command as command_router
+from routers import events as events_router
+from routers import activity as activity_router
 
 PROJECT_ROOT = Path(__file__).resolve().parent.parent
 
@@ -58,6 +60,14 @@ app.include_router(
     command_router.router,
     prefix="/api"
 )
+
+app.include_router(events_router.router)
+
+app.include_router(
+    activity_router.router,
+    prefix="/api"
+)
+
 @app.get("/api")
 def root_api() -> dict:
     return {"message": "Welcome to ULTRON API. What can we do for you!"}

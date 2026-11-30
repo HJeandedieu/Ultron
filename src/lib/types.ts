@@ -49,3 +49,20 @@ export interface CommandResponse {
     | "JOB_STATUS";
   payload: SystemStatusPayload | EmptyPayload;
 }
+
+export interface BackendEvent {
+  event_id: string;
+  event: string;
+  occurred_at: string;
+  data: Record<string, unknown>;
+}
+
+export interface Activity {
+  id: number;
+  command_id: string | null;
+  action_type: string;
+  summary: string;
+  status: "success" | "failed" | "skipped" | "outcome_unknown";
+  error_code: string | null;
+  created_at: string;
+}

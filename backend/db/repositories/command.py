@@ -13,7 +13,7 @@ def save_command_result(
     surface: str,
     response: CommandResponse,
     error_code: str | None = None,
-) -> None:
+) -> int:
     timestamp = (
         datetime.now(timezone.utc)
         .isoformat(timespec="milliseconds")
@@ -58,3 +58,7 @@ def save_command_result(
         )
         
         session.add(activity)
+        session.flush()
+        log_id = activity.id
+
+    return log_id

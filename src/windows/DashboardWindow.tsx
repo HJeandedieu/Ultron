@@ -1,6 +1,8 @@
 import { useEffect, useState } from "react";
 import { getHealth } from "../lib/api";
 import type { Health } from "../lib/types";
+import { useBackendEvents } from "@/hooks/useBackendEvents";
+import { RecentActivity } from "@/components/layout/RecentActivity";
 
 type ConnectionState =
   | { status: "connecting" }
@@ -13,6 +15,7 @@ function DashboardWindow() {
   });
 
   const [attempt, setAttempt] = useState(0);
+  const [activityRefreshCounter, setActivityRefreshCounter ] = useState(0);
 
   useEffect(() => {
     let cancelled = false;
@@ -45,6 +48,17 @@ function DashboardWindow() {
     };
   }, [attempt]);
 
+  const { status: eventsStatus, error: eventsError } = useBackendEvents(
+    (event) => {
+      if (
+        event.event === "SESSION_READY" ||
+        event.event === "COMMAND_UPDATED" ||
+        event.event === "ACTIVITY_CREATED"
+      ){
+        setActivityRefreshCounter((previous) => previous + 1);
+      }
+    },
+  );
   return (
     <section className="container">
       <h1>Ultron</h1>
@@ -92,7 +106,12 @@ function DashboardWindow() {
             ? "Retry connection"
             : "Refresh status"}
         </button>
+
+        <p role="status">Live updates: {eventsStatus}</p>
+
+        {eventsError && <p role="alert">{eventsError}</p>}
       </section>
+      <RecentActivity counter={activityRefreshCounter} />
     </section>
   );
 }
