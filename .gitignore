@@ -32,3 +32,6 @@ backend/venv/
 *.db
 *.db-wal
 *.db-shm
+
+/backend/build/
+/backend/dist/

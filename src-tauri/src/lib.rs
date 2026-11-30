@@ -33,28 +33,37 @@ fn greet(name: &str) -> String {
     format!("Hello, {}! You've been greeted from Rust!", name)
 }
 
-fn start_backend(session_token: &str) -> std::io::Result<Child> {
-    let project_root = PathBuf::from(env!("CARGO_MANIFEST_DIR"))
-        .parent()
-        .expect("src-tauri must have a parent directory")
-        .to_path_buf();
+fn start_backend(app: &tauri::AppHandle, session_token: &str) -> io::Result<Child> {
+    let backend_directory = if cfg!(debug_assertions) {
+        PathBuf::from(env!("CARGO_MANIFEST_DIR"))
+            .parent()
+            .expect("src-tauri must have a parent directory")
+            .join("backend")
+            .join("dist")
+            .join("ultron-backend")
+    } else {
+        app.path()
+            .resource_dir()
+            .map_err(io::Error::other)?
+            .join("backend")
+    };
 
-    let backend_dir = project_root.join("backend");
-    let python_path = backend_dir.join("venv").join("Scripts").join("python.exe");
+    let executable = backend_directory.join("ultron-backend.exe");
 
-    let mut command = Command::new(python_path);
+    if !executable.is_file() {
+        return Err(io::Error::new(
+            io::ErrorKind::NotFound,
+            format!(
+                "Packaged backend missing: {}. Build the Python bundle first.",
+                executable.display()
+            ),
+        ));
+    }
+
+    let mut command = Command::new(&executable);
 
     command
-        .current_dir(backend_dir)
-        .args([
-            "-m",
-            "uvicorn",
-            "main:app",
-            "--host",
-            "127.0.0.1",
-            "--port",
-            "8765",
-        ])
+        .current_dir(&backend_directory)
         .env("ULTRON_SESSION_TOKEN", session_token)
         .env("ULTRON_HOST", "127.0.0.1")
         .env("ULTRON_PORT", "8765")
@@ -64,7 +73,7 @@ fn start_backend(session_token: &str) -> std::io::Result<Child> {
         .stderr(Stdio::inherit());
 
     #[cfg(windows)]
-    command.creation_flags(0x08000000); // CREATE_NO_WINDOW
+    command.creation_flags(0x08000000);
 
     command.spawn()
 }
@@ -142,6 +151,63 @@ fn wait_for_backend(child: &mut Child, base_url: &str, session_token: &str) -> i
     }
 }
 
+#[tauri::command]
+async fn restart_backend(app: tauri::AppHandle) -> Result<(), String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        let connection = app.state::<BackendConnection>();
+        let process = app.state::<BackendProcess>();
+
+        let mut guard = process
+            .0
+            .lock()
+            .map_err(|_| "Backend process lock is unavailable".to_string())?;
+
+        // Do not start a second backend if the existing child is alive.
+        if let Some(child) = guard.as_mut() {
+            match child.try_wait().map_err(|error| error.to_string())? {
+                None => return Ok(()),
+                Some(_) => {}
+            }
+        }
+
+        *guard = None;
+
+        backend_lifecycle::check_backend_port().map_err(|error| error.to_string())?;
+
+        let mut child =
+            start_backend(&app, &connection.session_token).map_err(|error| error.to_string())?;
+
+        if let Err(error) =
+            wait_for_backend(&mut child, &connection.base_url, &connection.session_token)
+        {
+            // Retain ownership if cleanup fails, so shutdown can retry.
+            *guard = Some(child);
+
+            if let Some(failed_child) = guard.as_mut() {
+                match failed_child.try_wait() {
+                    Ok(Some(_)) => {
+                        *guard = None;
+                    }
+                    _ => {
+                        if failed_child.kill().is_ok() {
+                            if failed_child.wait().is_ok() {
+                                *guard = None;
+                            }
+                        }
+                    }
+                }
+            }
+
+            return Err(error.to_string());
+        }
+
+        *guard = Some(child);
+        Ok(())
+    })
+    .await
+    .map_err(|error| error.to_string())?
+}
+
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     backend_lifecycle::protect_child_processes()
@@ -180,13 +246,20 @@ pub fn run() {
         )
         .plugin(tauri_plugin_opener::init())
         .on_window_event(|window, event| {
-            if window.label() == "hud" {
-                if let tauri::WindowEvent::CloseRequested { api, .. } = event {
-                    api.prevent_close();
-                
-                    if let Err(error) = window.hide() {
-                        eprintln!("Could not hide HUD: {error}");
+            if let tauri::WindowEvent::CloseRequested { api, .. } = event {
+                match window.label() {
+                    "hud" => {
+                        api.prevent_close();
+
+                        if let Err(error) = window.hide() {
+                            eprintln!("Could not hide HUD: {error}");
+                        }
                     }
+                    "dashboard" => {
+                        api.prevent_close();
+                        window.app_handle().exit(0);
+                    }
+                    _ => {}
                 }
             }
         })
@@ -207,7 +280,7 @@ pub fn run() {
             let base_url = "http://127.0.0.1:8765".to_string();
 
             backend_lifecycle::check_backend_port()?;
-            let mut child = start_backend(&session_token)?;
+            let mut child = start_backend(app.handle(), &session_token)?;
 
             if let Err(error) = wait_for_backend(&mut child, &base_url, &session_token) {
                 // State hasn't been registered yet, so clean up here.
@@ -236,7 +309,11 @@ pub fn run() {
 
             Ok(())
         })
-        .invoke_handler(tauri::generate_handler![greet, get_backend_connection,])
+        .invoke_handler(tauri::generate_handler![
+            greet,
+            get_backend_connection,
+            restart_backend
+        ])
         .build(tauri::generate_context!())
         .expect("error while building Ultron");
 

@@ -1,10 +1,12 @@
 import os
+import sys
 from pathlib import Path
 from dotenv import load_dotenv
 
-env_path = Path(__file__).resolve().parent / ".env"
 
-load_dotenv(env_path, override=False)
+if not getattr(sys, "frozen", False):
+    env_path = Path(__file__).resolve().parent / ".env"
+    load_dotenv(env_path, override=False)
 
 
 HOST: str = os.getenv("ULTRON_HOST", "127.0.0.1")

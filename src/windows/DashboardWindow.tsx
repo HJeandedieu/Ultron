@@ -3,6 +3,7 @@ import { getHealth } from "../lib/api";
 import type { Health } from "../lib/types";
 import { useBackendEvents } from "@/hooks/useBackendEvents";
 import { RecentActivity } from "@/components/layout/RecentActivity";
+import { invoke } from "@tauri-apps/api/core";
 
 type ConnectionState =
   | { status: "connecting" }
@@ -48,6 +49,7 @@ function DashboardWindow() {
     };
   }, [attempt]);
 
+
   const { status: eventsStatus, error: eventsError } = useBackendEvents(
     (event) => {
       if (
@@ -59,6 +61,30 @@ function DashboardWindow() {
       }
     },
   );
+
+const [restarting, setRestarting] = useState(false);
+const [restartError, setRestartError] = useState<string | null>(null);
+
+async function handleBackendRestart() {
+  if (restarting) return;
+
+  setRestarting(true);
+  setRestartError(null);
+
+  try {
+    await invoke("restart_backend");
+
+    // Refresh the dashboard's HTTP health information.
+    setAttempt((previous) => previous + 1);
+  } catch (error: unknown) {
+    setRestartError(
+      error instanceof Error ? error.message : String(error),
+    );
+  } finally {
+    setRestarting(false);
+  }
+}
+
   return (
     <section className="container">
       <h1>Ultron</h1>
@@ -106,7 +132,17 @@ function DashboardWindow() {
             ? "Retry connection"
             : "Refresh status"}
         </button>
+        {eventsStatus === "disconnected" &&
+          (<button
+            type="button"
+            onClick={handleBackendRestart}
+            disabled={restarting}
+          >
+            {restarting ? "Recovering backend ..." : "Recover backend"}
+          </button>
+        )}
 
+        {restartError && <p role="alert">{restartError}</p>}
         <p role="status">Live updates: {eventsStatus}</p>
 
         {eventsError && <p role="alert">{eventsError}</p>}

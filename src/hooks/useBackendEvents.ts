@@ -34,34 +34,69 @@ export function useBackendEvents(onEvent?: (event: BackendEvent) => void) {
 
   useEffect(() => {
     let cancelled = false;
+    let attempts = 0;
     let socket: WebSocket | undefined;
-    let authenticationTimer: number | undefined;
-    let heartbeatTimer: number | undefined;
-    let authenticated = false;
+    let retryTimer: number | undefined;
+    let deadlineTimer: number | undefined;
 
-    function clearTimers() {
-      window.clearTimeout(authenticationTimer);
-      window.clearTimeout(heartbeatTimer);
+    function disposeSocket(){
+      window.clearTimeout(deadlineTimer);
+
+      const previous = socket;
+      socket = undefined;
+
+      if (previous) {
+        previous.onopen = null;
+        previous.onmessage = null;
+        previous.onerror = null;
+        previous.onclose = null;
+        previous.close();
+      }
     }
 
-    function fail(message: string) {
+    function disconnect(message: string, retry = true){
       if (cancelled) return;
+      
+      disposeSocket();
+      window.clearTimeout(retryTimer);
+      setStatus("disconnected")
 
-      clearTimers();
-      setError(message);
-      setStatus("disconnected");
-      socket?.close();
+      if (!retry) {
+        setError(message);
+        return;
+      }
+
+      const base = Math.min(30_000, 1000 * 2 ** attempts);
+      const delay = Math.min(
+        30_000,
+        base * (1 + Math.random() * 0.2),
+      );
+
+      attempts = Math.min(attempts + 1, 5);
+
+      setError(
+        `${message} Retrying in ${Math.ceil(delay / 1000)} seconds.`
+      );
+
+      retryTimer = window.setTimeout(() => {
+        void connect();
+      }, delay)
     }
+    
 
-    function resetHeartbeatDeadline() {
-      window.clearTimeout(heartbeatTimer);
+    function setDeadline(milliseconds: number, message: string) {
+      window.clearTimeout(deadlineTimer);
 
-      heartbeatTimer = window.setTimeout(() => {
-        fail("Live updates stopped responding.");
-      }, 75_000);
+      deadlineTimer = window.setTimeout(() => {
+        disconnect(message);
+      }, milliseconds);
     }
 
     async function connect() {
+      if (cancelled) return;
+
+      setStatus("connecting");
+
       try {
         const connection = await getConnection();
 
@@ -70,18 +105,21 @@ export function useBackendEvents(onEvent?: (event: BackendEvent) => void) {
         const url = new URL("/ws", connection.baseUrl);
         url.protocol = url.protocol === "https:" ? "wss:" : "ws:";
 
-        socket = new WebSocket(url);
+        const currentSocket = new WebSocket(url);
+        socket = currentSocket;
 
-        authenticationTimer = window.setTimeout(() => {
-          fail("Live updates could not connect or authenticate.");
-        }, 10_000);
+        let authenticated = false;
 
-        socket.onopen = () => {
-          if (cancelled) return;
+        setDeadline(
+          10_000,
+          "Live updates could not connect or authenticate."
+        )
+        currentSocket.onopen = () => {
+          if (cancelled || socket !== currentSocket) return;
 
           setStatus("authenticating");
 
-          socket?.send(
+          currentSocket.send(
             JSON.stringify({
               type: "authenticate",
               token: connection.sessionToken,
@@ -89,8 +127,8 @@ export function useBackendEvents(onEvent?: (event: BackendEvent) => void) {
           );
         };
 
-        socket.onmessage = (message) => {
-          if (cancelled) return;
+        currentSocket.onmessage = (message) => {
+          if (cancelled || socket !== currentSocket) return;
 
           let event: BackendEvent;
 
@@ -103,56 +141,58 @@ export function useBackendEvents(onEvent?: (event: BackendEvent) => void) {
 
             event = parsed;
           } catch {
-            fail("The backend sent an invalid live-update message.");
+            disconnect("Invalid live-update message.", false);
             return;
           }
 
           if (event.event === "SESSION_READY") {
             if (event.data.api_version !== "v1") {
-              fail("Unsupported live-update API version.");
+              disconnect("Unsupported live-update API version.", false);
               return;
             }
 
             authenticated = true;
-            window.clearTimeout(authenticationTimer);
+            attempts = 0;
             setError(null);
             setStatus("connected");
-            resetHeartbeatDeadline();
+            setDeadline(75_000, "Live updates stopped responding.")
           }
 
           if (!authenticated) {
-            fail("Received an event before authentication completed.");
+            disconnect("Received an event before authentication.", false);
             return;
           }
 
           if (event.event === "HEARTBEAT") {
-            resetHeartbeatDeadline();
+            setDeadline(75_000, "Live updates stopped responding.");
             return;
           }
 
           callbackRef.current?.(event);
         };
 
-        socket.onerror = () => {
-          fail("Could not connect to live updates.");
+        currentSocket.onerror = () => {
+          if (!cancelled && socket == currentSocket){
+            setError("Live-update connection failed.")
+          }
         };
 
-        socket.onclose = (event) => {
-          if (cancelled) return;
-
-          clearTimers();
-          setStatus("disconnected");
+        currentSocket.onclose = (event) => {
+          if (cancelled || socket !== currentSocket) return;
 
           if (event.code === 4401) {
-            setError("Live-update authentication failed.");
+            disconnect(
+              "Authentication failed. Restart Ultron.",
+              false,
+            );
           } else if (event.code === 4403) {
-            setError("The backend rejected this window's origin.");
+            disconnect("The backend rejected this origin.", false);
           } else {
-            setError((previous) => previous ?? "Live updates disconnected.");
+            disconnect("Live updates disconnected")
           }
         };
       } catch {
-        fail("Could not initialize the live-update connection.");
+        disconnect("Could not initialize live updates.")
       }
     }
 
@@ -160,15 +200,8 @@ export function useBackendEvents(onEvent?: (event: BackendEvent) => void) {
 
     return () => {
       cancelled = true;
-      clearTimers();
-
-      if (socket) {
-        socket.onopen = null;
-        socket.onmessage = null;
-        socket.onerror = null;
-        socket.onclose = null;
-        socket.close();
-      }
+      window.clearTimeout(retryTimer);
+      disposeSocket()
     };
   }, []);
 
