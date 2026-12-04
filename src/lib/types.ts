@@ -66,3 +66,8 @@ export interface Activity {
   error_code: string | null;
   created_at: string;
 }
+
+export interface Tracking {
+  enabled: boolean;
+}
+

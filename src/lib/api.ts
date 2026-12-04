@@ -5,6 +5,7 @@ import type {
   CommandRequest,
   CommandResponse,
   Activity,
+  Tracking,
 } from "./types";
 
 let connectionPromise: Promise<BackendConnection> | undefined;
@@ -107,7 +108,7 @@ async function createApiError(response: Response): Promise<ApiError> {
 
 export async function apiRequest<T>(
   path: string,
-  method: "POST" | "GET",
+  method: "POST" | "GET" | "PUT",
   body?: unknown,
 ): Promise<T> {
   const controller = new AbortController();
@@ -175,4 +176,13 @@ export function postCommand(request: CommandRequest): Promise<CommandResponse> {
 
 export function getActivityLog(): Promise<Activity[]> {
   return apiRequest<Activity[]>("/api/logs", "GET");
+}
+
+export function getTracking(): Promise<Tracking> {
+  return apiRequest<Tracking>("/api/settings/tracking", "GET")
+}
+
+
+export function updateTracking(value: Tracking): Promise<Tracking> {
+  return apiRequest<Tracking>("/api/settings/tracking", "PUT", value)
 }

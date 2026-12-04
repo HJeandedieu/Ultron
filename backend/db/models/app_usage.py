@@ -65,6 +65,12 @@ class AppFocusSession(Base):
     __table_args__=(
         CheckConstraint("ended_at >= started_at", name="ck_app_focus_Session"),
         CheckConstraint("focus_sec >= 0", name="ck_app_focus_session_focus_sec"),
+        UniqueConstraint(
+            "app_id",
+            "started_at",
+            "ended_at",
+            name="uq_focus_app_interval"
+        ),
         Index("idx_focus_app_time", "app_id", "started_at")
     )
 

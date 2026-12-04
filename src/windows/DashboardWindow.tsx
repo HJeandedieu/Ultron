@@ -1,8 +1,9 @@
 import { useEffect, useState } from "react";
-import { getHealth } from "../lib/api";
-import type { Health } from "../lib/types";
+import { getHealth } from "@/lib/api";
+import type { Health } from "@/lib/types";
 import { useBackendEvents } from "@/hooks/useBackendEvents";
 import { RecentActivity } from "@/components/layout/RecentActivity";
+import { TrackingToggle } from "@/components/layout/TrackingToggle";
 import { invoke } from "@tauri-apps/api/core";
 
 type ConnectionState =
@@ -148,6 +149,7 @@ async function handleBackendRestart() {
         {eventsError && <p role="alert">{eventsError}</p>}
       </section>
       <RecentActivity counter={activityRefreshCounter} />
+      <TrackingToggle />
     </section>
   );
 }

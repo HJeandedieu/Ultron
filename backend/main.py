@@ -7,6 +7,7 @@ from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 from alembic import command
 from alembic.config import Config
+from sqlalchemy.orm import Session
 
 import config
 from db.database import engine
@@ -14,6 +15,10 @@ from routers import health
 from routers import command as command_router
 from routers import events as events_router
 from routers import activity as activity_router
+from routers import settings as settings_router
+from routers import usage as usage_router
+from daemon.app_tracker import AppTracker
+from db.repositories.settings import read_tracking_enabled
 
 BACKEND_ROOT = Path(__file__).resolve().parent
 
@@ -35,13 +40,33 @@ def run_database_migrations() -> None:
     
     command.upgrade(alembic_config, "head")
     
+def load_tracking_permission() -> bool:
+    with Session(engine) as session:
+        return read_tracking_enabled(session)
+    
 @asynccontextmanager
 async def lifespan(app: FastAPI):
+    tracker = AppTracker()
+    
+    app.state.app_tracker = tracker
+    app.state.tracking_lock = asyncio.Lock()
+    
     try:
         await asyncio.to_thread(run_database_migrations)
+        
+        tracking_enabled = await asyncio.to_thread(
+            load_tracking_permission
+        )
+        
+        if tracking_enabled:
+            await tracker.start()
+        
         yield
     finally:
-        await asyncio.to_thread(engine.dispose)
+        try:
+            await tracker.stop()
+        finally:
+            await asyncio.to_thread(engine.dispose)
 
 app = FastAPI(lifespan=lifespan)
 
@@ -55,7 +80,7 @@ app.add_middleware(
         "http://tauri.localhost",
     ],
     allow_credentials=False,
-    allow_methods=["GET", "POST"],
+    allow_methods=["GET", "POST", "PUT"],
     allow_headers=["X-Ultron-Token", "Content-Type"],
 )
 
@@ -76,8 +101,19 @@ app.include_router(
     prefix="/api"
 )
 
+app.include_router(
+    settings_router.router,
+    prefix="/api"
+)
+
+app.include_router(
+    usage_router.router,
+    prefix="/api",
+)
+
 @app.get("/api")
 def root_api() -> dict:
+    
     return {"message": "Welcome to ULTRON API. What can we do for you!"}
 
     
