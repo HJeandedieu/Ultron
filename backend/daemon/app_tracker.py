@@ -13,6 +13,7 @@ import win32process
 from sqlalchemy.orm import Session
 
 from db.database import engine
+from db.repositories.startup import evaluate_startup_suggestions
 from db.repositories.app_usage import (
     find_or_create_app,
     record_launch_event,
@@ -365,8 +366,14 @@ class ForegroundClock:
         return interval
 
 
+def persist_startup_suggestions() -> list[int]:
+    with Session(engine) as session:
+        with session.begin():
+            return evaluate_startup_suggestions(session)
+
 class AppTracker:
     def __init__(self):
+
         self._task: asyncio.Task | None = None
         self._stop_event = asyncio.Event()
         self._lock = asyncio.Lock()
@@ -398,14 +405,34 @@ class AppTracker:
         foreground_clock = ForegroundClock()
         focus_writer = FocusWriter()
         last_foreground_state = None
+        next_suggestion_check = 0.0
 
         while not self._stop_event.is_set():
             try:
-                await focus_writer.flush()
-                
+                if time.monotonic() >= next_suggestion_check:
+                    try:
+                        suggested_ids = await asyncio.to_thread(
+                            persist_startup_suggestions
+                        )
+
+                        for app_id in suggested_ids:
+                            logger.info(
+                                "Startup suggestion saved: app_id=%s",
+                                app_id,
+                            )
+                    except Exception:
+                        logger.exception("Startup suggestion evaluation failed")
+                    finally:
+                        next_suggestion_check = time.monotonic() + 60.0
+
                 if self._stop_event.is_set():
                     break
-                
+
+                await focus_writer.flush()
+
+                if self._stop_event.is_set():
+                    break
+
                 running_apps, visible_apps = await asyncio.to_thread(
                     read_tracking_sample
                 )
@@ -536,42 +563,42 @@ class AppTracker:
                 "Could not save remaining foreground intervals"
             )
             raise
-        
+
         logger.info("App tracking stopped")
-        
+
 
 class FocusWriter:
     def __init__(self):
         self._remainders: dict[str, float] = {}
         self._pending: list[tuple[dict, int]] = []
-        
+
     def add(self, interval: dict) -> None:
         path = interval["app"]["path_key"]
-        
+
         accumulated = (
             self._remainders.get(path, 0.0)
             + interval["duration_sec"]
         )
-        
+
         whole_seconds = int(accumulated)
         self._remainders[path] = accumulated - whole_seconds
-        
+
         if whole_seconds > 0:
             self._pending.append((interval, whole_seconds))
-    
+
     async def flush(self) -> None:
         while self._pending:
             interval, seconds = self._pending[0]
-            
+
             inserted = await asyncio.to_thread(
                 persist_focus_interval,
                 interval,
                 seconds
             )
-            
+
             self._pending.pop(0)
-            
-            
+
+
             if inserted:
                 logger.info(
                     "Saved foreground time: %s | %s seconds",
@@ -584,8 +611,8 @@ def persist_focus_interval(
     focus_sec: int,
 ) -> bool:
     process = interval["app"]
-    
-    
+
+
     with Session(engine) as session:
         with session.begin():
             app_id = find_or_create_app(
@@ -594,7 +621,7 @@ def persist_focus_interval(
                 process_name=process["name"],
                 observed_at=utc_timestamp(interval["ended_at"]),
             )
-            
+
             return record_focus_interval(
                 session,
                 app_id=app_id,

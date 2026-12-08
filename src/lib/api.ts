@@ -6,6 +6,7 @@ import type {
   CommandResponse,
   Activity,
   Tracking,
+  StartupApp,
 } from "./types";
 
 let connectionPromise: Promise<BackendConnection> | undefined;
@@ -185,4 +186,26 @@ export function getTracking(): Promise<Tracking> {
 
 export function updateTracking(value: Tracking): Promise<Tracking> {
   return apiRequest<Tracking>("/api/settings/tracking", "PUT", value)
+}
+
+export function getStartupApps(): Promise<StartupApp[]> {
+  return apiRequest<StartupApp[]>("/api/startup/apps", "GET");
+}
+
+export function toggleStartupApp(
+  appId: number,
+  enabled: boolean,
+): Promise<StartupApp> {
+  return apiRequest<StartupApp>("/api/startup/toggle", "POST", {
+    app_id: appId,
+    enabled,
+  });
+}
+
+export function dismissStartupApp(appId: number): Promise<StartupApp> {
+  return apiRequest<StartupApp>(
+    `/api/startup/suggestions/${appId}/dismiss`,
+    "POST",
+    {},
+  );
 }

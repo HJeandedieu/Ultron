@@ -71,3 +71,15 @@ export interface Tracking {
   enabled: boolean;
 }
 
+export interface StartupApp {
+  id: number;
+  display_name: string;
+  exe_name: string;
+  exe_path: string;
+  total_focus_sec: number;
+  last_seen_at: string | null;
+  is_auto_start: boolean;
+  suggestion_status: "none" | "pending" | "dismissed" | "approved";
+  launch_count_7d: number;
+  active_days_7d: number;
+}

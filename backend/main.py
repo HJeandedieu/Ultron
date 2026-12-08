@@ -17,6 +17,7 @@ from routers import events as events_router
 from routers import activity as activity_router
 from routers import settings as settings_router
 from routers import usage as usage_router
+from routers import startup as startup_router
 from daemon.app_tracker import AppTracker
 from db.repositories.settings import read_tracking_enabled
 
@@ -50,6 +51,7 @@ async def lifespan(app: FastAPI):
     
     app.state.app_tracker = tracker
     app.state.tracking_lock = asyncio.Lock()
+    app.state.startup_lock = asyncio.Lock()
     
     try:
         await asyncio.to_thread(run_database_migrations)
@@ -109,6 +111,11 @@ app.include_router(
 app.include_router(
     usage_router.router,
     prefix="/api",
+)
+
+app.include_router(
+    startup_router.router,
+    prefix="/api"
 )
 
 @app.get("/api")

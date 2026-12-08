@@ -4,6 +4,7 @@ import type { Health } from "@/lib/types";
 import { useBackendEvents } from "@/hooks/useBackendEvents";
 import { RecentActivity } from "@/components/layout/RecentActivity";
 import { TrackingToggle } from "@/components/layout/TrackingToggle";
+import { StartupPanel } from "@/components/layout/StartupPanel";
 import { invoke } from "@tauri-apps/api/core";
 
 type ConnectionState =
@@ -18,6 +19,7 @@ function DashboardWindow() {
 
   const [attempt, setAttempt] = useState(0);
   const [activityRefreshCounter, setActivityRefreshCounter ] = useState(0);
+  const [startupRefreshCounter, setStartupRefreshCounter] = useState(0);
 
   useEffect(() => {
     let cancelled = false;
@@ -53,12 +55,26 @@ function DashboardWindow() {
 
   const { status: eventsStatus, error: eventsError } = useBackendEvents(
     (event) => {
+
+      if (event.event === "SESSION_READY") {
+        setAttempt((previous) => previous + 1);
+      }
+
       if (
         event.event === "SESSION_READY" ||
         event.event === "COMMAND_UPDATED" ||
-        event.event === "ACTIVITY_CREATED"
+        event.event === "ACTIVITY_CREATED" ||
+        event.event === "STARTUP_CHANGED"
       ){
         setActivityRefreshCounter((previous) => previous + 1);
+      }
+
+      if (
+        event.event === "SESSION_READY" ||
+        event.event === "STARTUP_CHANGED" ||
+        event.event === "STARTUP_SUGGESTION"
+      ){
+        setStartupRefreshCounter((previous) => previous + 1);
       }
     },
   );
@@ -144,12 +160,22 @@ async function handleBackendRestart() {
         )}
 
         {restartError && <p role="alert">{restartError}</p>}
-        <p role="status">Live updates: {eventsStatus}</p>
+        {connection.status === "failed" && (
+          <p role="alert">
+            HTTP health check failed: {connection.message}
+          </p>
+        )}
 
         {eventsError && <p role="alert">{eventsError}</p>}
       </section>
       <RecentActivity counter={activityRefreshCounter} />
       <TrackingToggle />
+      <StartupPanel
+        refreshCounter={startupRefreshCounter}
+        onChanged={() => {
+          setActivityRefreshCounter((previous) => previous + 1);
+        }}
+      />
     </section>
   );
 }
