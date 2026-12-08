@@ -3,7 +3,14 @@ from contextlib import asynccontextmanager
 from pathlib import Path
 
 import uvicorn
-from fastapi import FastAPI
+from fastapi import (
+    BackgroundTasks,
+    Depends,
+    FastAPI,
+    HTTPException,
+    Request,
+    Response
+)
 from fastapi.middleware.cors import CORSMiddleware
 from alembic import command
 from alembic.config import Config
@@ -20,6 +27,7 @@ from routers import usage as usage_router
 from routers import startup as startup_router
 from daemon.app_tracker import AppTracker
 from db.repositories.settings import read_tracking_enabled
+from dependencies.auth import require_session_token
 
 BACKEND_ROOT = Path(__file__).resolve().parent
 
@@ -33,36 +41,36 @@ def run_database_migrations() -> None:
         )
 
     alembic_config = Config()
-    
+
     alembic_config.set_main_option(
         "script_location",
         str(migration_directory).replace("%", "%%"),
     )
-    
+
     command.upgrade(alembic_config, "head")
-    
+
 def load_tracking_permission() -> bool:
     with Session(engine) as session:
         return read_tracking_enabled(session)
-    
+
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     tracker = AppTracker()
-    
+
     app.state.app_tracker = tracker
     app.state.tracking_lock = asyncio.Lock()
     app.state.startup_lock = asyncio.Lock()
-    
+
     try:
         await asyncio.to_thread(run_database_migrations)
-        
+
         tracking_enabled = await asyncio.to_thread(
             load_tracking_permission
         )
-        
+
         if tracking_enabled:
             await tracker.start()
-        
+
         yield
     finally:
         try:
@@ -75,7 +83,7 @@ app = FastAPI(lifespan=lifespan)
 app.add_middleware(
     CORSMiddleware,
     allow_origins=[
-        
+
         "http://localhost:5175",
         "http://127.0.0.1:5175",
         "https://tauri.localhost",
@@ -118,11 +126,39 @@ app.include_router(
     prefix="/api"
 )
 
+@app.post(
+    "/api/internal/shutdown",
+    status_code=202,
+    dependencies=[Depends(require_session_token)],
+    include_in_schema=False,
+)
+async def shutdown_backend(
+    request: Request,
+    background_tasks: BackgroundTasks
+) -> Response:
+    request_shutdown = getattr(
+        request.app.state,
+        "request_shutdown",
+        None
+    )
+
+    if not callable(request_shutdown):
+        raise HTTPException(
+            status_code=503,
+            detail="Shutdown control is unavailable. Use launcher.py"
+        )
+
+    async def signal_shutdown() -> None:
+        request_shutdown()
+
+    background_tasks.add_task(signal_shutdown)
+    return Response(status_code=202)
+
 @app.get("/api")
 def root_api() -> dict:
-    
+
     return {"message": "Welcome to ULTRON API. What can we do for you!"}
 
-    
+
 if __name__ == "__main__":
     uvicorn.run(app, host=config.HOST, port=config.PORT)

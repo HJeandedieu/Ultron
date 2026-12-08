@@ -208,11 +208,76 @@ async fn restart_backend(app: tauri::AppHandle) -> Result<(), String> {
     .map_err(|error| error.to_string())?
 }
 
+fn shutdown_backend(child: &mut Child, connection: &BackendConnection) -> io::Result<()> {
+    if child.try_wait()?.is_some() {
+        return Ok(());
+    }
+
+    let deadline = Instant::now() + Duration::from_secs(5);
+
+    let shutdown_request = (|| -> Result<(), reqwest::Error> {
+        let client = reqwest::blocking::Client::builder()
+            .no_proxy()
+            .redirect(reqwest::redirect::Policy::none())
+            .timeout(Duration::from_secs(1))
+            .build()?;
+
+        client
+            .post(format!("{}/api/internal/shutdown", connection.base_url))
+            .header("X-Ultron-Token", &connection.session_token)
+            .send()?
+            .error_for_status()?;
+        Ok(())
+    })();
+
+    if let Err(error) = shutdown_request {
+        eprintln!("Could not request graceful backend shutdown: {error}");
+    }
+
+    loop {
+        if child.try_wait()?.is_some() {
+            return Ok(());
+        }
+
+        if Instant::now() >= deadline {
+            break;
+        }
+
+        thread::sleep(Duration::from_millis(50));
+    }
+
+    eprintln!("Backend exceeded the shutdown deadline; terminating owned child");
+
+    if let Err(error) = child.kill() {
+        if child.try_wait()?.is_none() {
+            return Err(error);
+        }
+    }
+
+    child.wait()?;
+    Ok(())
+}
+
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     backend_lifecycle::protect_child_processes()
         .expect("Could not enable Windows child-process cleanup");
     let app = tauri::Builder::default()
+        .plugin(tauri_plugin_single_instance::init(|app, _args, _cwd| {
+            if let Some(window) = app.get_webview_window("dashboard") {
+                if let Err(error) = window.show() {
+                    eprintln!("Could not show Control Center: {error}");
+                }
+
+                if let Err(error) = window.unminimize() {
+                    eprintln!("Could not restore Control Center: {error}");
+                }
+
+                if let Err(error) = window.set_focus() {
+                    eprintln!("Could not focus Control Center: {error}");
+                }
+            }
+        }))
         .plugin(
             tauri_plugin_global_shortcut::Builder::new()
                 .with_handler(|app, shortcut, event| {
@@ -319,23 +384,20 @@ pub fn run() {
 
     app.run(|app_handle, event| {
         if let tauri::RunEvent::Exit = event {
+            let connection = app_handle.state::<BackendConnection>();
             let process = app_handle.state::<BackendProcess>();
 
-            if let Ok(mut guard) = process.0.lock() {
-                if let Some(mut child) = guard.take() {
-                    match child.try_wait() {
-                        Ok(Some(_)) => {}
-                        Ok(None) => {
-                            if let Err(error) = child.kill() {
-                                eprintln!("Could not stop backend: {error}");
-                            } else if let Err(error) = child.wait() {
-                                eprintln!("Could not reap backend: {error}");
-                            }
-                        }
-                        Err(error) => {
-                            eprintln!("Could not inspect backend: {error}");
-                        }
-                    }
+            let mut guard = match process.0.lock() {
+                Ok(guard) => guard,
+                Err(poisoned) => {
+                    eprintln!("Backend process lock was poisoned; attempting cleanup");
+                    poisoned.into_inner()
+                }
+            };
+
+            if let Some(mut child) = guard.take() {
+                if let Err(error) = shutdown_backend(&mut child, connection.inner()) {
+                    eprintln!("Backend shutdown failed: {error}");
                 }
             }
         }
