@@ -188,6 +188,51 @@
   --radius-4xl: calc(var(--radius) * 2.6);
 }
 
+/* Navigation widths */
+@utility w-rail {
+  width: var(--rail-width);
+}
+
+@utility w-sidebar {
+  width: var(--sidebar-width);
+}
+
+@utility p-page {
+  padding: var(--page-padding);
+}
+
+@utility px-page {
+  padding-inline: var(--page-padding);
+}
+
+@utility py-page {
+  padding-block: var(--page-padding);
+}
+
+@utility gap-section {
+  gap: var(--section-gap);
+}
+
+@utility shadow-panel {
+  box-shadow: var(--panel-shadow);
+}
+
+@utility bg-overlay {
+  background-color: var(--overlay);
+}
+
+@utility text-page {
+  font-size: var(--text-page);
+}
+
+@utility text-section {
+  font-size: var(--text-section);
+}
+
+@utility text-body {
+  font-size: var(--text-body);
+}
+
 /* ========================================
    Base element styles
    ======================================== */

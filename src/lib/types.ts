@@ -83,3 +83,5 @@ export interface StartupApp {
   launch_count_7d: number;
   active_days_7d: number;
 }
+
+export type PageId = "home" | "activity" | "settings";
