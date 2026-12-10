@@ -1,19 +1,19 @@
 import { useEffect, useState } from "react";
 import { getHealth } from "@/lib/api";
-import type { Health } from "@/lib/types";
 import { useBackendEvents } from "@/hooks/useBackendEvents";
 import { RecentActivity } from "@/components/layout/RecentActivity";
 import { TrackingToggle } from "@/components/layout/TrackingToggle";
 import { StartupPanel } from "@/components/layout/StartupPanel";
 import IconRail from "@/components/layout/IconRail";
 import Sidebar from "@/components/layout/Sidebar";
+
+import HomePage, {
+   type ConnectionState,
+} from "@/pages/HomePage";
+
 import type { PageId } from "@/lib/types";
 import { invoke } from "@tauri-apps/api/core";
 
-type ConnectionState =
-  | { status: "connecting" }
-  | { status: "connected"; health: Health }
-  | { status: "failed"; message: string };
 
 function DashboardWindow() {
   const [connection, setConnection] = useState<ConnectionState>({
@@ -104,7 +104,7 @@ function DashboardWindow() {
   }
 
   return (
-    <div className="flex min-h-dvh overflow-hidden">
+    <div className="flex h-dvh overflow-hidden">
       <IconRail activePage={activePage} onNavigate={setActivePage} collapsed={collapsed} onExpand={() => setCollapsed(false)} />
       
       {!collapsed && (
@@ -117,75 +117,22 @@ function DashboardWindow() {
 
       <main className="min-w-0 flex-1 overflow-y-auto">
         <div className="container">
+          
           {activePage === "home" && (
-            <>
-              <h1>Ultron</h1>
-
-              <section aria-labelledby="connection-heading">
-                <h2 id="connection-heading">Backend connection</h2>
-
-                <div role="status" aria-live="polite">
-                  {connection.status === "connecting" && (
-                    <p>Connecting to the backend…</p>
-                  )}
-
-                  {connection.status === "connected" && (
-                    <>
-                      <p>Connected</p>
-
-                      <dl>
-                        <dt>Backend status</dt>
-                        <dd>{connection.health.status}</dd>
-
-                        <dt>Version</dt>
-                        <dd>{connection.health.version}</dd>
-
-                        <dt>API version</dt>
-                        <dd>{connection.health.api_version}</dd>
-
-                        <dt>Uptime when checked</dt>
-                        <dd>{connection.health.uptime_sec} seconds</dd>
-
-                        <dt>AI mode</dt>
-                        <dd>{connection.health.ai_mode}</dd>
-                      </dl>
-                    </>
-                  )}
-
-                  {connection.status === "failed" && (
-                    <p>{connection.message}</p>
-                  )}
-                </div>
-
-                <button
-                  type="button"
-                  disabled={connection.status === "connecting"}
-                  onClick={() => setAttempt((previous) => previous + 1)}
-                >
-                  {connection.status === "failed"
-                    ? "Retry connection"
-                    : "Refresh status"}
-                </button>
-                {eventsStatus === "disconnected" && (
-                  <button
-                    type="button"
-                    onClick={handleBackendRestart}
-                    disabled={restarting}
-                  >
-                    {restarting ? "Recovering backend ..." : "Recover backend"}
-                  </button>
-                )}
-
-                {restartError && <p role="alert">{restartError}</p>}
-                {connection.status === "failed" && (
-                  <p role="alert">
-                    HTTP health check failed: {connection.message}
-                  </p>
-                )}
-
-                {eventsError && <p role="alert">{eventsError}</p>}
-              </section>
-            </>
+            <HomePage
+            connection={connection}
+            activityCounter={activityRefreshCounter}
+            startupCounter={startupRefreshCounter}
+            eventsStatus={eventsStatus}
+            eventsError={eventsError}
+            restarting={restarting}
+            restartError={restartError}
+            onRefresh={() => setAttempt((previous) => previous + 1)}
+            onRecover={() => {
+              void handleBackendRestart();
+            }}
+            onNavigate={setActivePage}
+            />
           )}
 
           {activePage === "activity" && (
