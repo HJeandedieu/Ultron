@@ -1,26 +1,127 @@
-import { useEffect, useState } from "react";
-import { DashboardWindow } from "./windows/DashboardWindow";
-import { HudWindow } from "./windows/HudWindow";
+import { lazy, Suspense, useEffect, useState } from "react";
+import { invoke } from "@tauri-apps/api/core";
 import { getCurrentWindow } from "@tauri-apps/api/window";
+import { getHealth } from "@/lib/api";
+import StartupScreen from "@/components/layout/StartupScreen";
 import "./App.css";
 
+const DashboardWindow = lazy(() =>
+  import("./windows/DashboardWindow").then((module) => ({
+    default: module.DashboardWindow,
+  })),
+);
+
+const HudWindow = lazy(() =>
+  import("./windows/HudWindow").then((module) => ({
+    default: module.HudWindow,
+  })),
+);
+
+type StartupState =
+  | { status: "starting" }
+  | { status: "ready" }
+  | { status: "failed"; message: string };
+
+/*
+ * Share the request across React StrictMode's effect re-runs.
+ * Each window has its own frontend context; the existing Rust
+ * process mutex prevents simultaneous requests spawning two backends.
+ */
+let startupRequest: Promise<void> | undefined;
+
+function ensureBackend(): Promise<void> {
+  if (!startupRequest) {
+    startupRequest = (async () => {
+      await invoke<void>("restart_backend");
+
+      // Also verify readiness if Rust found an existing live process.
+      const health = await getHealth();
+
+      if (health.status !== "ok" || health.api_version !== "v1") {
+        throw new Error("The local service is not ready.");
+      }
+    })().catch((error: unknown) => {
+      startupRequest = undefined;
+      throw error;
+    });
+  }
+
+  return startupRequest;
+}
+
 function App() {
-  const [windowLabel, setWindowLabel] = useState<string | null>(null);
+  const [windowLabel] = useState(
+    () => getCurrentWindow().label,
+  );
+
+  const [startup, setStartup] = useState<StartupState>({
+    status: "starting",
+  });
+
+  const [attempt, setAttempt] = useState(0);
 
   useEffect(() => {
-    const currentWindow = getCurrentWindow();
-    setWindowLabel(currentWindow.label);
-  }, []);
+    let cancelled = false;
+    const startedAt = performance.now();
 
-  if (!windowLabel) return null;
+    setStartup({ status: "starting" });
 
-  switch (windowLabel) {
-    case "dashboard":
-      return <DashboardWindow />;
+    ensureBackend()
+      .then(() => {
+        if (cancelled) return;
 
-    case "hud":
-      return <HudWindow />;
+        console.info(
+          `Ultron backend ready after ${Math.round(
+            performance.now() - startedAt,
+          )} ms from frontend startup check`,
+        );
+
+        setStartup({ status: "ready" });
+      })
+      .catch((error: unknown) => {
+        if (cancelled) return;
+
+        setStartup({
+          status: "failed",
+          message:
+            error instanceof Error
+              ? error.message
+              : String(error),
+        });
+      });
+
+    return () => {
+      cancelled = true;
+    };
+  }, [attempt]);
+
+  if (startup.status === "failed") {
+    return (
+      <StartupScreen
+        error={startup.message}
+        onRetry={() => {
+          setStartup({ status: "starting" });
+          setAttempt((previous) => previous + 1);
+        }}
+      />
+    );
   }
+
+  if (startup.status === "starting") {
+    return <StartupScreen />;
+  }
+
+  return (
+    <Suspense fallback={<StartupScreen />}>
+      {windowLabel === "dashboard" ? (
+        <DashboardWindow />
+      ) : windowLabel === "hud" ? (
+        <HudWindow />
+      ) : (
+        <p role="alert">Unknown Ultron window.</p>
+      )}
+    </Suspense>
+  );
 }
 
 export default App;

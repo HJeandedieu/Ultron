@@ -340,37 +340,18 @@ pub fn run() {
                         Another application may already use it: {error}"
                     ))
                 })?;
-            let session_token = format!("{}{}", Uuid::new_v4().simple(), Uuid::new_v4().simple(),);
-
-            let base_url = "http://127.0.0.1:8765".to_string();
-
-            backend_lifecycle::check_backend_port()?;
-            let mut child = start_backend(app.handle(), &session_token)?;
-
-            if let Err(error) = wait_for_backend(&mut child, &base_url, &session_token) {
-                // State hasn't been registered yet, so clean up here.
-                match child.try_wait() {
-                    Ok(Some(_)) => {}
-                    _ => {
-                        if let Err(cleanup_error) = child.kill() {
-                            eprintln!("Could not stop backend: {cleanup_error}");
-                        } else if let Err(cleanup_error) = child.wait() {
-                            eprintln!("Could not reap backend: {cleanup_error}");
-                        }
-                    }
-                }
-
-                return Err(error.into());
-            }
-
-            println!("Backend ready: authenticated health check passed");
-
-            app.manage(BackendProcess(Mutex::new(Some(child))));
+                        let session_token = format!(
+                "{}{}",
+                Uuid::new_v4().simple(),
+                Uuid::new_v4().simple(),
+            );
 
             app.manage(BackendConnection {
-                base_url,
+                base_url: "http://127.0.0.1:8765".to_string(),
                 session_token,
             });
+
+            app.manage(BackendProcess(Mutex::new(None)));
 
             Ok(())
         })

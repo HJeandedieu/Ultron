@@ -13,8 +13,9 @@
       {
         "title": "Ultron Control Center",
         "label": "dashboard",
-        "width": 1521,
-        "height": 742,
+        "width": 1200,
+        "height": 800,
+        "maximized": true,
         "resizable": true,
         "decorations": true,
         "visible": true
