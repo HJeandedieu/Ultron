@@ -2,18 +2,14 @@ import { useEffect, useState } from "react";
 import { getHealth } from "@/lib/api";
 import { useBackendEvents } from "@/hooks/useBackendEvents";
 import { RecentActivity } from "@/components/layout/RecentActivity";
-import { TrackingToggle } from "@/components/layout/TrackingToggle";
-import { StartupPanel } from "@/components/layout/StartupPanel";
 import IconRail from "@/components/layout/IconRail";
 import Sidebar from "@/components/layout/Sidebar";
+import SettingsPage from "@/pages/SettingsPage";
 
-import HomePage, {
-   type ConnectionState,
-} from "@/pages/HomePage";
+import HomePage, { type ConnectionState } from "@/pages/HomePage";
 
 import type { PageId } from "@/lib/types";
 import { invoke } from "@tauri-apps/api/core";
-
 
 function DashboardWindow() {
   const [connection, setConnection] = useState<ConnectionState>({
@@ -105,8 +101,13 @@ function DashboardWindow() {
 
   return (
     <div className="flex h-dvh overflow-hidden">
-      <IconRail activePage={activePage} onNavigate={setActivePage} collapsed={collapsed} onExpand={() => setCollapsed(false)} />
-      
+      <IconRail
+        activePage={activePage}
+        onNavigate={setActivePage}
+        collapsed={collapsed}
+        onExpand={() => setCollapsed(false)}
+      />
+
       {!collapsed && (
         <Sidebar
           activePage={activePage}
@@ -117,21 +118,20 @@ function DashboardWindow() {
 
       <main className="min-w-0 flex-1 overflow-y-auto">
         <div className="container">
-          
           {activePage === "home" && (
             <HomePage
-            connection={connection}
-            activityCounter={activityRefreshCounter}
-            startupCounter={startupRefreshCounter}
-            eventsStatus={eventsStatus}
-            eventsError={eventsError}
-            restarting={restarting}
-            restartError={restartError}
-            onRefresh={() => setAttempt((previous) => previous + 1)}
-            onRecover={() => {
-              void handleBackendRestart();
-            }}
-            onNavigate={setActivePage}
+              connection={connection}
+              activityCounter={activityRefreshCounter}
+              startupCounter={startupRefreshCounter}
+              eventsStatus={eventsStatus}
+              eventsError={eventsError}
+              restarting={restarting}
+              restartError={restartError}
+              onRefresh={() => setAttempt((previous) => previous + 1)}
+              onRecover={() => {
+                void handleBackendRestart();
+              }}
+              onNavigate={setActivePage}
             />
           )}
 
@@ -143,16 +143,13 @@ function DashboardWindow() {
           )}
 
           {activePage === "settings" && (
-            <>
-              <h1>Settings</h1>
-              <TrackingToggle />
-              <StartupPanel
-                refreshCounter={startupRefreshCounter}
-                onChanged={() => {
-                  setActivityRefreshCounter((previous) => previous + 1);
-                }}
-              />
-            </>
+            <SettingsPage
+              startupCounter={startupRefreshCounter}
+              onStartupChanged={() => {
+                setActivityRefreshCounter((previous) => previous + 1);
+                setStartupRefreshCounter((previous) => previous + 1);
+              }}
+            />
           )}
         </div>
       </main>

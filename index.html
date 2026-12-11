@@ -1,6 +1,39 @@
 <!doctype html>
 <html lang="en">
   <head>
+    <script>
+      try {
+        const theme = localStorage.getItem("ultron-theme");
+        const dark = theme === "dark";
+
+        document.documentElement.classList.toggle("dark", dark);
+        document.documentElement.style.colorScheme = dark ? "dark" : "light";
+      } catch {
+        document.documentElement.style.colorScheme = "light";
+      }
+    </script>
+
+    <style>
+      html,
+      body {
+        margin: 0;
+        background: #f8f8f8;
+        color: #171717;
+      }
+
+      html.dark,
+      html.dark body {
+        background: #101010;
+        color: #fafafa;
+      }
+
+      .startup-fallback {
+        min-height: 100vh;
+        display: grid;
+        place-items: center;
+        font-family: "Segoe UI", sans-serif;
+      }
+    </style>
     <meta charset="UTF-8" />
     <link rel="icon" type="image/svg+xml" href="/vite.svg" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
@@ -9,19 +42,7 @@
 
   <body>
     <div id="root">
-      <div
-        role="status"
-        style="
-          min-height: 100vh;
-          display: grid;
-          place-items: center;
-          background: #f8f8f8;
-          color: #171717;
-          font-family: 'Segoe UI', sans-serif;
-          "
-      >
-        Starting Ultron
-      </div>
+      <div role="status" class="startup-fallback">Starting Ultron</div>
     </div>
     <script type="module" src="/src/main.tsx"></script>
   </body>

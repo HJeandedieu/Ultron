@@ -83,13 +83,13 @@ export function TrackingToggle() {
   return (
     <section
       aria-labelledby="tracking-heading"
-      className="space-y-3 rounded-xl border p-4"
+      className="panel space-y-4 rounded-xl border p-4"
     >
       <h2 id="tracking-heading" className="font-semibold">
         Activity tracking
       </h2>
 
-      <div className="flex items-center gap-3">
+      <div className="flex flex-wrap items-center gap-3">
         <Switch
           aria-label="Activity tracking"
           checked={enabled === true}
@@ -112,11 +112,15 @@ export function TrackingToggle() {
       </div>
 
       <p className="text-sm text-muted-foreground">
-        When enabled, Ultron records app launches and foreground usage
-        to suggest startup apps.
+        When enabled, Ultron records app launches and foreground usage to
+        suggest startup apps.
       </p>
 
-      {error && <p role="alert">{error}</p>}
+      {error && (
+        <p role="alert" className="status-notice">
+          {error}
+        </p>
+      )}
     </section>
   );
 }

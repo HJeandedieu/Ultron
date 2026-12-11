@@ -1,9 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import {
-  dismissStartupApp,
-  getStartupApps,
-  toggleStartupApp,
-} from "@/lib/api";
+import { dismissStartupApp, getStartupApps, toggleStartupApp } from "@/lib/api";
 import type { StartupApp } from "@/lib/types";
 import { Button } from "@/components/ui/button";
 import { Switch } from "@/components/ui/switch";
@@ -19,10 +15,7 @@ function errorMessage(error: unknown): string {
     : "Could not update startup settings.";
 }
 
-export function StartupPanel({
-  refreshCounter,
-  onChanged,
-}: StartupPanelProps) {
+export function StartupPanel({ refreshCounter, onChanged }: StartupPanelProps) {
   const [apps, setApps] = useState<StartupApp[]>([]);
   const [loading, setLoading] = useState(true);
   const [pendingId, setPendingId] = useState<number | null>(null);
@@ -67,60 +60,60 @@ export function StartupPanel({
     };
   }, [refreshCounter, retry]);
 
-async function changeApp(
-  app: StartupApp,
-  action: "enable" | "disable" | "dismiss",
-) {
-  if (saving.current) return;
+  async function changeApp(
+    app: StartupApp,
+    action: "enable" | "disable" | "dismiss",
+  ) {
+    if (saving.current) return;
 
-  saving.current = true;
-  ++requestVersion.current;
-  setPendingId(app.id);
-  setActionError(null);
-  setNotice("");
+    saving.current = true;
+    ++requestVersion.current;
+    setPendingId(app.id);
+    setActionError(null);
+    setNotice("");
 
-  try {
-    const updated =
-      action === "dismiss"
-        ? await dismissStartupApp(app.id)
-        : await toggleStartupApp(app.id, action === "enable");
+    try {
+      const updated =
+        action === "dismiss"
+          ? await dismissStartupApp(app.id)
+          : await toggleStartupApp(app.id, action === "enable");
 
-    setApps((previous) =>
-      previous.flatMap((item) => {
-        if (item.id !== updated.id) return [item];
+      setApps((previous) =>
+        previous.flatMap((item) => {
+          if (item.id !== updated.id) return [item];
 
-        if (
-          updated.suggestion_status === "dismissed" &&
-          !updated.is_auto_start
-        ) {
-          return [];
-        }
+          if (
+            updated.suggestion_status === "dismissed" &&
+            !updated.is_auto_start
+          ) {
+            return [];
+          }
 
-        return [updated];
-      }),
-    );
+          return [updated];
+        }),
+      );
 
-    setNotice(
-      action === "enable"
-        ? `Startup approval saved for ${app.display_name}.`
-        : action === "disable"
-          ? `Startup disabled for ${app.display_name}.`
-          : `Suggestion dismissed for ${app.display_name}.`,
-    );
+      setNotice(
+        action === "enable"
+          ? `Startup approval saved for ${app.display_name}.`
+          : action === "disable"
+            ? `Startup disabled for ${app.display_name}.`
+            : `Suggestion dismissed for ${app.display_name}.`,
+      );
 
-    onChanged();
-  } catch (error: unknown) {
-    setActionError(
-      `${errorMessage(error)} Refreshing the saved state; review it before retrying.`,
-    );
-  } finally {
-    saving.current = false;
-    setPendingId(null);
+      onChanged();
+    } catch (error: unknown) {
+      setActionError(
+        `${errorMessage(error)} Refreshing the saved state; review it before retrying.`,
+      );
+    } finally {
+      saving.current = false;
+      setPendingId(null);
 
-    // Refresh persisted state without clearing the action error.
-    setRetry((value) => value + 1);
+      // Refresh persisted state without clearing the action error.
+      setRetry((value) => value + 1);
+    }
   }
-}
 
   const busy = loading || pendingId !== null;
 
@@ -128,16 +121,14 @@ async function changeApp(
     <section
       aria-labelledby="startup-heading"
       aria-busy={busy}
-      className="space-y-4 rounded-xl border p-5"
+      className="panel space-y-4 rounded-xl border p-5"
     >
-      <div className="flex items-center justify-between gap-4">
+      <div className="flex flex-wrap itmes-start justify-between gap-3">
         <div>
-          <h2 id="startup-heading" className="text-lg font-semibold">
-            Smart Startup
-          </h2>
+          <h2 id="startup-heading">Smart Startup</h2>
           <p className="text-sm text-muted-foreground">
-            Review suggestions based on your recent app usage.
-            Approval saves a rule without opening the app.
+            Review suggestions based on your recent app usage. Approval saves a
+            rule without opening the app.
           </p>
         </div>
 
@@ -152,46 +143,43 @@ async function changeApp(
       </div>
 
       {actionError && (
-  <div role="alert" className="space-y-2">
-    <p>{actionError}</p>
-    <Button
-      type="button"
-      variant="outline"
-      onClick={() => setActionError(null)}
-    >
-      Dismiss message
-    </Button>
-  </div>
-)}
+        <div role="alert" className="status-notice flex-col">
+          <p>{actionError}</p>
+          <Button
+            type="button"
+            variant="outline"
+            onClick={() => setActionError(null)}
+          >
+            Dismiss message
+          </Button>
+        </div>
+      )}
 
       {error && <p role="alert">{error}</p>}
 
-      <p role="status" aria-live="polite" className="text-sm">
-        {notice}
-      </p>
+      {notice && (
+        <p role="status" aria-live="polite" className="status-notice">
+          {notice}
+        </p>
+      )}
 
       {!loading && !error && apps.length === 0 && (
         <p className="text-sm text-muted-foreground">
-          No startup suggestions yet. With tracking enabled, suggestions
-          appear after at least five launches across three days in the
-          previous seven days.
+          No startup suggestions yet. With tracking enabled, suggestions appear
+          after at least five launches across three days in the previous seven
+          days.
         </p>
       )}
 
       <ul className="space-y-3">
         {apps.map((app) => (
-          <li
-            key={app.id}
-            className="space-y-3 rounded-lg border p-4"
-          >
+          <li key={app.id} className="space-y-3 rounded-lg border p-4">
             <div>
               <h3 className="font-medium">{app.display_name}</h3>
-              <p className="break-all text-xs text-muted-foreground">
-                {app.exe_path}
-              </p>
+              <p className="path-text">{app.exe_path}</p>
               <p className="mt-1 text-sm text-muted-foreground">
-                {app.launch_count_7d} launches across{" "}
-                {app.active_days_7d} days this week
+                {app.launch_count_7d} launches across {app.active_days_7d} days
+                this week
               </p>
             </div>
 
@@ -222,10 +210,7 @@ async function changeApp(
                     disabled={busy}
                     aria-label={`Startup for ${app.display_name}`}
                     onCheckedChange={(checked) =>
-                      void changeApp(
-                        app,
-                        checked ? "enable" : "disable",
-                      )
+                      void changeApp(app, checked ? "enable" : "disable")
                     }
                   />
                   {app.is_auto_start
@@ -235,9 +220,7 @@ async function changeApp(
               )}
 
               {pendingId === app.id && (
-                <span className="text-sm text-muted-foreground">
-                  Saving…
-                </span>
+                <span className="text-sm text-muted-foreground">Saving…</span>
               )}
             </div>
           </li>
