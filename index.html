@@ -1,49 +1,160 @@
 <!doctype html>
 <html lang="en">
   <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Ultron</title>
+
     <script>
+      performance.mark("ultron-html-start");
+
+      const windowType =
+        new URLSearchParams(location.search).get("window");
+
+      if (windowType === "hud") {
+        document.documentElement.dataset.window = "hud";
+      }
+
       try {
-        const theme = localStorage.getItem("ultron-theme");
-        const dark = theme === "dark";
+        const dark = localStorage.getItem("ultron-theme") === "dark";
 
         document.documentElement.classList.toggle("dark", dark);
-        document.documentElement.style.colorScheme = dark ? "dark" : "light";
+        document.documentElement.style.colorScheme =
+          dark ? "dark" : "light";
       } catch {
         document.documentElement.style.colorScheme = "light";
       }
     </script>
 
     <style>
+      :root {
+        --boot-background: #f8f8f8;
+        --boot-surface: #ffffff;
+        --boot-text: #171717;
+        --boot-muted: #666666;
+        --boot-border: #dddddd;
+        --boot-placeholder: #e8e8e8;
+      }
+
+      html.dark {
+        --boot-background: #101010;
+        --boot-surface: #191919;
+        --boot-text: #fafafa;
+        --boot-muted: #aaaaaa;
+        --boot-border: #333333;
+        --boot-placeholder: #292929;
+      }
+
       html,
       body {
         margin: 0;
-        background: #f8f8f8;
-        color: #171717;
+        background: var(--boot-background);
+        color: var(--boot-text);
       }
 
-      html.dark,
-      html.dark body {
-        background: #101010;
-        color: #fafafa;
-      }
-
-      .startup-fallback {
-        min-height: 100vh;
+      #boot-screen {
+        position: fixed;
+        inset: 0;
+        z-index: 9999;
         display: grid;
         place-items: center;
+        box-sizing: border-box;
+        padding: 24px;
+        background: var(--boot-background);
         font-family: "Segoe UI", sans-serif;
       }
+
+      .boot-content {
+        width: 100%;
+        max-width: 360px;
+      }
+
+      .boot-brand {
+        margin: 0 0 24px;
+        font-size: 24px;
+        font-weight: 600;
+      }
+
+      .boot-message {
+        margin: 0 0 20px;
+        color: var(--boot-muted);
+        font-size: 14px;
+        line-height: 1.5;
+      }
+
+      .boot-placeholder {
+        height: 80px;
+        border: 1px solid var(--boot-border);
+        border-radius: 12px;
+        background: var(--boot-surface);
+      }
+
+      .boot-line {
+        width: 65%;
+        height: 10px;
+        margin-top: 12px;
+        border-radius: 6px;
+        background: var(--boot-placeholder);
+      }
+
+      html[data-window="hud"],
+      html[data-window="hud"] body {
+        background: transparent;
+      }
+
+      html[data-window="hud"] #boot-screen {
+        background: rgb(0 0 0 / 25%);
+      }
+
+      html[data-window="hud"] .boot-content {
+        padding: 24px;
+        border: 1px solid var(--boot-border);
+        border-radius: 12px;
+        background: var(--boot-surface);
+      }
     </style>
-    <meta charset="UTF-8" />
-    <link rel="icon" type="image/svg+xml" href="/vite.svg" />
-    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>Tauri + React + Typescript</title>
   </head>
 
   <body>
-    <div id="root">
-      <div role="status" class="startup-fallback">Starting Ultron</div>
+    <!-- Independent of React: stays visible until React has mounted. -->
+    <div id="boot-screen">
+      <div class="boot-content">
+        <p class="boot-brand">Ultron</p>
+        <p id="boot-message" class="boot-message" role="status">
+          Loading your workspace…
+        </p>
+        <div class="boot-placeholder" aria-hidden="true"></div>
+        <div class="boot-line" aria-hidden="true"></div>
+      </div>
     </div>
-    <script type="module" src="/src/main.tsx"></script>
+
+    <div id="root"></div>
+
+    <script type="module">
+      const message = document.getElementById("boot-message");
+
+      setTimeout(() => {
+        if (message?.isConnected) {
+          message.textContent =
+            "Still loading the interface. This is taking longer than expected…";
+        }
+      }, 8000);
+
+      // Yield a frame before loading the frontend module graph.
+      requestAnimationFrame(() => {
+        setTimeout(() => {
+          performance.mark("ultron-frontend-import");
+
+          import("/src/main.tsx").catch((error) => {
+            console.error("Frontend startup failed:", error);
+
+            if (message?.isConnected) {
+              message.textContent =
+                "Ultron couldn’t load its interface. Close and reopen the app.";
+            }
+          });
+        }, 0);
+      });
+    </script>
   </body>
 </html>

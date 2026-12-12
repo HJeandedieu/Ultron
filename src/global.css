@@ -444,3 +444,51 @@
     scroll-behavior: auto !important;
   }
 }
+
+/* HUD native transparent window */
+
+html[data-window="hud"],
+html[data-window="hud"] body,
+html[data-window="hud"] #root {
+  background: transparent;
+}
+
+html[data-window="hud"] body {
+  overflow: hidden;
+}
+
+html[data-window="hud"] .startup-screen {
+  background: var(--overlay);
+}
+
+html[data-window="hud"] .startup-screen > section {
+  border: 1px solid var(--border);
+  border-radius: var(--radius-xl);
+  background: var(--card);
+  color: var(--card-foreground);
+  padding: 1.5rem;
+}
+
+.hud-overlay {
+  display: flex;
+  height: 100dvh;
+  align-items: center;
+  justify-content: center;
+  overflow-y: auto;
+  background: var(--overlay);
+  padding: 1.5rem;
+}
+
+.hud-panel {
+  display: flex;
+  width: 100%;
+  max-width: 36rem;
+  max-height: calc(100dvh - 3rem);
+  flex-direction: column;
+  overflow: hidden;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-xl);
+  background: var(--card);
+  color: var(--card-foreground);
+  box-shadow: 0 16px 64px rgb(0 0 0 / 25%);
+}

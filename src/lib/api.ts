@@ -63,6 +63,16 @@ export class ApiError extends Error {
   }
 }
 
+export class RequestError extends Error {
+  readonly mayHaveBeenSent: boolean;
+
+  constructor(message: string, mayHaveBeenSent: boolean) {
+    super(message);
+    this.name = "RequestError";
+    this.mayHaveBeenSent = mayHaveBeenSent;
+  }
+}
+
 async function createApiError(response: Response): Promise<ApiError> {
   if (response.status === 401) {
     return new ApiError(
@@ -113,6 +123,7 @@ export async function apiRequest<T>(
   body?: unknown,
 ): Promise<T> {
   const controller = new AbortController();
+  let mayHaveBeenSent = false;
 
   const timeout = window.setTimeout(() => {
     controller.abort();
@@ -131,10 +142,17 @@ export async function apiRequest<T>(
       headers["Content-Type"] = "application/json";
     }
 
+    const serializedBody =
+      body !== undefined ? JSON.stringify(body) : undefined;
+
+    controller.signal.throwIfAborted();
+
+    mayHaveBeenSent = true;
+
     const response = await fetch(`${connection.baseUrl}${path}`, {
       method,
       headers,
-      body: body !== undefined ? JSON.stringify(body) : undefined,
+      body: serializedBody,
       signal: controller.signal,
       credentials: "omit",
       cache: "no-store",
@@ -146,22 +164,20 @@ export async function apiRequest<T>(
     }
 
     return (await response.json()) as T;
-  } catch (error) {
+  } catch (error: unknown) {
     if (error instanceof ApiError) {
       throw error;
     }
 
-    if (controller.signal.aborted) {
-      throw new Error("The backend request timed out.");
-    }
+    const message = controller.signal.aborted
+      ? "The backend request timed out."
+      : error instanceof TypeError
+        ? "The connection failed before a result could be received."
+        : error instanceof Error
+          ? error.message
+          : "An unexpected request error occured.";
 
-    if (error instanceof TypeError) {
-      throw new Error(
-        "Could not reach the backend. Check that it is running and CORS is configured.",
-      );
-    }
-
-    throw error;
+    throw new RequestError(message, mayHaveBeenSent);
   } finally {
     window.clearTimeout(timeout);
   }
@@ -171,8 +187,19 @@ export function getHealth(): Promise<Health> {
   return apiRequest<Health>("/api/health", "GET");
 }
 
-export function postCommand(request: CommandRequest): Promise<CommandResponse> {
-  return apiRequest<CommandResponse>("/api/command", "POST", request);
+export async function postCommand(
+  request: CommandRequest,
+): Promise<CommandResponse> {
+  const response = await apiRequest<unknown>("/api/command", "POST", request);
+
+  if (!isCommandResponse(response)) {
+    throw new RequestError(
+      "The backend returned an unrecognised command result.",
+      true,
+    );
+  }
+
+  return response;
 }
 
 export function getActivityLog(): Promise<Activity[]> {
@@ -180,12 +207,11 @@ export function getActivityLog(): Promise<Activity[]> {
 }
 
 export function getTracking(): Promise<Tracking> {
-  return apiRequest<Tracking>("/api/settings/tracking", "GET")
+  return apiRequest<Tracking>("/api/settings/tracking", "GET");
 }
 
-
 export function updateTracking(value: Tracking): Promise<Tracking> {
-  return apiRequest<Tracking>("/api/settings/tracking", "PUT", value)
+  return apiRequest<Tracking>("/api/settings/tracking", "PUT", value);
 }
 
 export function getStartupApps(): Promise<StartupApp[]> {

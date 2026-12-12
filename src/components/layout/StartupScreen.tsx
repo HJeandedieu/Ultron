@@ -1,17 +1,13 @@
 import ultronLogo from "@/assets/logos/ultron-logo-transparent-black.png";
-import { Button } from "@/components/ui/button";
 
 type StartupScreenProps = {
   error?: string;
   onRetry?: () => void;
 };
 
-export default function StartupScreen({
-  error,
-  onRetry,
-}: StartupScreenProps) {
+export default function StartupScreen({ error, onRetry }: StartupScreenProps) {
   return (
-    <main className="flex min-h-dvh items-center justify-center bg-background p-page">
+    <main className="startup-screen flex min-h-dvh items-center justify-center bg-background p-page">
       <section className="w-full max-w-sm space-y-6">
         <div className="flex items-center gap-3">
           <img
@@ -39,10 +35,7 @@ export default function StartupScreen({
         </div>
 
         {!error && (
-          <div
-            aria-hidden="true"
-            className="animate-pulse space-y-3"
-          >
+          <div aria-hidden="true" className="animate-pulse space-y-3">
             <div className="h-3 w-2/3 rounded bg-muted" />
             <div className="h-20 rounded-xl border bg-card" />
             <div className="grid grid-cols-2 gap-3">
@@ -53,9 +46,13 @@ export default function StartupScreen({
         )}
 
         {error && onRetry && (
-          <Button type="button" onClick={onRetry}>
+          <button
+            type="button"
+            onClick={onRetry}
+            className="rounded-lg bg-primary px-4 py-2 text-sm font-medium text-primary-foreground hover:opacity-80"
+          >
             Retry startup
-          </Button>
+          </button>
         )}
       </section>
     </main>

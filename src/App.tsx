@@ -50,9 +50,7 @@ function ensureBackend(): Promise<void> {
 }
 
 function App() {
-  const [windowLabel] = useState(
-    () => getCurrentWindow().label,
-  );
+  const [windowLabel] = useState(() => getCurrentWindow().label);
 
   const [startup, setStartup] = useState<StartupState>({
     status: "starting",
@@ -83,10 +81,7 @@ function App() {
 
         setStartup({
           status: "failed",
-          message:
-            error instanceof Error
-              ? error.message
-              : String(error),
+          message: error instanceof Error ? error.message : String(error),
         });
       });
 
@@ -94,6 +89,58 @@ function App() {
       cancelled = true;
     };
   }, [attempt]);
+
+  useEffect(() => {
+    if (windowLabel !== "hud") return;
+
+    function handleKeyDown(event: KeyboardEvent) {
+      if (event.key !== "Escape") return;
+
+      event.preventDefault();
+
+      void getCurrentWindow()
+        .hide()
+        .catch((error) => {
+          console.error("Could not hide HUD:", error);
+        });
+    }
+
+    window.addEventListener("keydown", handleKeyDown);
+
+    return () => {
+      window.removeEventListener("keydown", handleKeyDown);
+    };
+  }, [windowLabel]);
+
+  useEffect(() => {
+    performance.mark("ultron-react-mounted");
+
+    const htmlStart = performance.getEntriesByName("ultron-html-start")[0];
+
+    if (htmlStart) {
+      console.info(
+        `HTML to React mount: ${Math.round(
+          performance.now() - htmlStart.startTime,
+        )} ms`,
+      );
+    }
+
+    let secondFrame: number | undefined;
+
+    const firstFrame = requestAnimationFrame(() => {
+      secondFrame = requestAnimationFrame(() => {
+        document.getElementById("boot-screen")?.remove();
+      });
+    });
+
+    return () => {
+      cancelAnimationFrame(firstFrame);
+
+      if (secondFrame !== undefined) {
+        cancelAnimationFrame(secondFrame);
+      }
+    };
+  }, []);
 
   if (startup.status === "failed") {
     return (

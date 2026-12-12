@@ -293,6 +293,42 @@ pub fn run() {
                         return;
                     };
 
+                    match hud.is_visible() {
+                        Ok(true) => {
+                            if let Err(error) = hud.hide() {
+                                eprintln!("Could not hide HUD: {error}");
+                            }
+
+                            return;
+                        }
+                        Ok(false) => {}
+                        Err(error) => {
+                            eprintln!("Could not inspect HUD visibility: {error}");
+                            return;
+                        }
+                    }
+
+                    let placement = (|| -> tauri::Result<()> {
+                        let pointer = hud.cursor_position()?;
+
+                        let monitor = match hud.monitor_from_point(pointer.x, pointer.y)? {
+                            Some(monitor) => Some(monitor),
+                            None => hud.primary_monitor()?,
+                        };
+
+                        if let Some(monitor) = monitor {
+                            hud.set_size(*monitor.size())?;
+                            hud.set_position(*monitor.position())?;
+                        }
+
+                        Ok(())
+                    })();
+
+                    if let Err(error) = placement {
+                        eprintln!("Could not position HUD: {error}");
+                        return;
+                    }
+
                     if let Err(error) = hud.show() {
                         eprintln!("Could not show HUD: {error}");
                         return;
@@ -340,11 +376,7 @@ pub fn run() {
                         Another application may already use it: {error}"
                     ))
                 })?;
-                        let session_token = format!(
-                "{}{}",
-                Uuid::new_v4().simple(),
-                Uuid::new_v4().simple(),
-            );
+            let session_token = format!("{}{}", Uuid::new_v4().simple(), Uuid::new_v4().simple(),);
 
             app.manage(BackendConnection {
                 base_url: "http://127.0.0.1:8765".to_string(),

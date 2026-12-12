@@ -18,14 +18,21 @@
         "maximized": true,
         "resizable": true,
         "decorations": true,
-        "visible": true
+        "visible": true,
+        "backgroundColor": "#101010"
       },
       {
         "title": "Ultron",
         "label": "hud",
+        "url": "index.html?window=hud",
         "width": 800,
         "height": 600,
         "resizable": false,
+        "decorations": false,
+        "transparent": true,
+        "shadow": false,
+        "alwaysOnTop": true,
+        "skipTaskbar": true,
         "visible": false
       }
     ],
