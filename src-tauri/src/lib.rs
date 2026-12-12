@@ -3,6 +3,7 @@ use std::io;
 use std::path::PathBuf;
 use std::process::{Child, Command, Stdio};
 use std::sync::Mutex;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::thread;
 use std::time::{Duration, Instant};
 use tauri::{Manager, State};
@@ -27,6 +28,12 @@ fn get_backend_connection(connection: State<'_, BackendConnection>) -> BackendCo
 }
 
 struct BackendProcess(Mutex<Option<Child>>);
+
+#[derive(Default)]
+struct ShutdownState {
+    requested: AtomicBool,
+    finished: AtomicBool,
+}
 
 #[tauri::command]
 fn greet(name: &str) -> String {
@@ -78,7 +85,12 @@ fn start_backend(app: &tauri::AppHandle, session_token: &str) -> io::Result<Chil
     command.spawn()
 }
 
-fn wait_for_backend(child: &mut Child, base_url: &str, session_token: &str) -> io::Result<()> {
+fn wait_for_backend(
+    child: &mut Child,
+    base_url: &str,
+    session_token: &str,
+    shutdown: &ShutdownState,
+) -> io::Result<()> {
     let client = reqwest::blocking::Client::builder()
         .no_proxy()
         .redirect(reqwest::redirect::Policy::none())
@@ -90,6 +102,13 @@ fn wait_for_backend(child: &mut Child, base_url: &str, session_token: &str) -> i
     let health_url = format!("{base_url}/api/health");
 
     loop {
+        if shutdown.requested.load(Ordering::SeqCst) {
+            return Err(io::Error::new(
+                io::ErrorKind::Interrupted,
+                "Backend startup cancelled because Ultron is closing",
+            ));
+        }
+
         if let Some(status) = child.try_wait()? {
             return Err(io::Error::other(format!(
                 "Backend exited before becoming ready: {status}"
@@ -156,11 +175,20 @@ async fn restart_backend(app: tauri::AppHandle) -> Result<(), String> {
     tauri::async_runtime::spawn_blocking(move || {
         let connection = app.state::<BackendConnection>();
         let process = app.state::<BackendProcess>();
+        let shutdown = app.state::<ShutdownState>();
+
+        if shutdown.requested.load(Ordering::SeqCst) {
+            return Err("Ultron is closing".to_string());
+        }
 
         let mut guard = process
             .0
             .lock()
             .map_err(|_| "Backend process lock is unavailable".to_string())?;
+
+        if shutdown.requested.load(Ordering::SeqCst) {
+            return Err("Ultron is closing".to_string());
+        }
 
         // Do not start a second backend if the existing child is alive.
         if let Some(child) = guard.as_mut() {
@@ -177,9 +205,12 @@ async fn restart_backend(app: tauri::AppHandle) -> Result<(), String> {
         let mut child =
             start_backend(&app, &connection.session_token).map_err(|error| error.to_string())?;
 
-        if let Err(error) =
-            wait_for_backend(&mut child, &connection.base_url, &connection.session_token)
-        {
+        if let Err(error) = wait_for_backend(
+            &mut child,
+            &connection.base_url,
+            &connection.session_token,
+            shutdown.inner(),
+        ) {
             // Retain ownership if cleanup fails, so shutdown can retry.
             *guard = Some(child);
 
@@ -190,7 +221,7 @@ async fn restart_backend(app: tauri::AppHandle) -> Result<(), String> {
                     }
                     _ => {
                         if failed_child.kill().is_ok() {
-                            if failed_child.wait().is_ok() {
+                            if wait_for_exit(failed_child, Duration::from_secs(2)).is_ok() {
                                 *guard = None;
                             }
                         }
@@ -254,15 +285,72 @@ fn shutdown_backend(child: &mut Child, connection: &BackendConnection) -> io::Re
         }
     }
 
-    child.wait()?;
-    Ok(())
+    wait_for_exit(child, Duration::from_secs(2))
+}
+
+fn wait_for_exit(child: &mut Child, timeout: Duration) -> io::Result<()> {
+    let deadline = Instant::now() + timeout;
+    loop {
+        if child.try_wait()?.is_some() {
+            return Ok(());
+        }
+        if Instant::now() >= deadline {
+            return Err(io::Error::new(
+                io::ErrorKind::TimedOut,
+                "Backend did not exit after termination",
+            ));
+        }
+        thread::sleep(Duration::from_millis(50));
+    }
+}
+
+fn begin_shutdown(app: tauri::AppHandle) {
+    if app
+        .state::<ShutdownState>()
+        .requested
+        .swap(true, Ordering::SeqCst)
+    {
+        return;
+    }
+
+    thread::spawn(move || {
+        let connection = app.state::<BackendConnection>();
+        let process = app.state::<BackendProcess>();
+        let child = {
+            let mut guard = match process.0.lock() {
+                Ok(guard) => guard,
+                Err(poisoned) => poisoned.into_inner(),
+            };
+            guard.take()
+        };
+
+        if let Some(mut child) = child {
+            if let Err(error) = shutdown_backend(&mut child, connection.inner()) {
+                eprintln!("Backend shutdown failed: {error}");
+            }
+        }
+
+        app.state::<ShutdownState>()
+            .finished
+            .store(true, Ordering::SeqCst);
+        app.exit(0);
+    });
 }
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     backend_lifecycle::protect_child_processes()
         .expect("Could not enable Windows child-process cleanup");
+
+    let session_token = format!("{}{}", Uuid::new_v4().simple(), Uuid::new_v4().simple(),);
+
     let app = tauri::Builder::default()
+        .manage(BackendConnection {
+            base_url: "http://127.0.0.1:8765".to_string(),
+            session_token,
+        })
+        .manage(BackendProcess(Mutex::new(None)))
+        .manage(ShutdownState::default())
         .plugin(tauri_plugin_single_instance::init(|app, _args, _cwd| {
             if let Some(window) = app.get_webview_window("dashboard") {
                 if let Err(error) = window.show() {
@@ -358,7 +446,7 @@ pub fn run() {
                     }
                     "dashboard" => {
                         api.prevent_close();
-                        window.app_handle().exit(0);
+                        begin_shutdown(window.app_handle().clone());
                     }
                     _ => {}
                 }
@@ -376,14 +464,6 @@ pub fn run() {
                         Another application may already use it: {error}"
                     ))
                 })?;
-            let session_token = format!("{}{}", Uuid::new_v4().simple(), Uuid::new_v4().simple(),);
-
-            app.manage(BackendConnection {
-                base_url: "http://127.0.0.1:8765".to_string(),
-                session_token,
-            });
-
-            app.manage(BackendProcess(Mutex::new(None)));
 
             Ok(())
         })
@@ -396,22 +476,14 @@ pub fn run() {
         .expect("error while building Ultron");
 
     app.run(|app_handle, event| {
-        if let tauri::RunEvent::Exit = event {
-            let connection = app_handle.state::<BackendConnection>();
-            let process = app_handle.state::<BackendProcess>();
-
-            let mut guard = match process.0.lock() {
-                Ok(guard) => guard,
-                Err(poisoned) => {
-                    eprintln!("Backend process lock was poisoned; attempting cleanup");
-                    poisoned.into_inner()
-                }
-            };
-
-            if let Some(mut child) = guard.take() {
-                if let Err(error) = shutdown_backend(&mut child, connection.inner()) {
-                    eprintln!("Backend shutdown failed: {error}");
-                }
+        if let tauri::RunEvent::ExitRequested { api, .. } = event {
+            if !app_handle
+                .state::<ShutdownState>()
+                .finished
+                .load(Ordering::SeqCst)
+            {
+                api.prevent_exit();
+                begin_shutdown(app_handle.clone());
             }
         }
     });
