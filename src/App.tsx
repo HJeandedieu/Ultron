@@ -125,21 +125,6 @@ function App() {
       );
     }
 
-    let secondFrame: number | undefined;
-
-    const firstFrame = requestAnimationFrame(() => {
-      secondFrame = requestAnimationFrame(() => {
-        document.getElementById("boot-screen")?.remove();
-      });
-    });
-
-    return () => {
-      cancelAnimationFrame(firstFrame);
-
-      if (secondFrame !== undefined) {
-        cancelAnimationFrame(secondFrame);
-      }
-    };
   }, []);
 
   if (startup.status === "failed") {

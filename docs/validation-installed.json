@@ -1,0 +1,104 @@
+{
+  "executable": "C:\\Users\\HP\\AppData\\Local\\ultron\\ultron.exe",
+  "sha256": "b3aa332e88c55ffa3c03a104b494a7aa4c59bb3d84e8c2b664c4ca27758f0d5d",
+  "tests": [
+    {
+      "name": "startup_1",
+      "seconds": 3.493,
+      "within_10_seconds": true
+    },
+    {
+      "name": "theme_1",
+      "actual": "light",
+      "saved": "light",
+      "origin": "http://tauri.localhost"
+    },
+    {
+      "name": "normal_close_1",
+      "exit_code": 0,
+      "seconds": 1.235,
+      "remaining_backends": 0
+    },
+    {
+      "name": "startup_2",
+      "seconds": 3.103,
+      "within_10_seconds": true
+    },
+    {
+      "name": "theme_2",
+      "actual": "dark",
+      "saved": "dark",
+      "origin": "http://tauri.localhost"
+    },
+    {
+      "name": "normal_close_2",
+      "exit_code": 0,
+      "seconds": 0.929,
+      "remaining_backends": 0
+    },
+    {
+      "name": "startup_3",
+      "seconds": 3.53,
+      "within_10_seconds": true
+    },
+    {
+      "name": "theme_3",
+      "actual": "dark",
+      "saved": "dark",
+      "origin": "http://tauri.localhost"
+    },
+    {
+      "name": "normal_close_3",
+      "exit_code": 0,
+      "seconds": 1.257,
+      "remaining_backends": 0
+    },
+    {
+      "name": "backend_authentication",
+      "missing_token_rejected": true
+    },
+    {
+      "name": "production_csp",
+      "present": true,
+      "external_connection_blocked": true
+    },
+    {
+      "name": "backend_recovery",
+      "replaced_backend": true,
+      "no_command_resubmission": true
+    },
+    {
+      "name": "hud_controlled_timeout",
+      "seconds": 5.041,
+      "one_request": true,
+      "saved_once": true,
+      "resubmission_blocked": true,
+      "unknown_preserved_after_reopen": true,
+      "dark_theme_synchronized": true
+    },
+    {
+      "name": "close_during_command",
+      "exit_code": 0,
+      "seconds": 1.966,
+      "remaining_backends": 0
+    },
+    {
+      "name": "close_during_startup",
+      "exit_code": 0,
+      "seconds": 2.431,
+      "remaining_backends": 0
+    },
+    {
+      "name": "history_and_theme_persistence",
+      "completed_command_preserved": true,
+      "dark_theme_preserved": true
+    },
+    {
+      "name": "final_close",
+      "exit_code": 0,
+      "seconds": 0.931,
+      "remaining_backends": 0
+    }
+  ],
+  "passed": true
+}

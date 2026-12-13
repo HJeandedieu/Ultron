@@ -6,6 +6,10 @@ import {
   type ReactNode,
 } from "react";
 import { emit, listen } from "@tauri-apps/api/event";
+import { getCurrentWindow } from "@tauri-apps/api/window";
+import { invoke } from "@tauri-apps/api/core";
+import { createWindowIcon } from "@/lib/windowIcon";
+
 
 type Theme = "light" | "dark";
 
@@ -43,6 +47,24 @@ export function ThemeProvider({ children }: { children: ReactNode }) {
   const [theme, updateTheme] = useState<Theme>(readTheme);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
+
+  useEffect(() => {
+    let disposed = false;
+    setSaving(true);
+    void invoke<Theme | null>("read_theme")
+      .then(async (saved) => {
+        if (disposed) return;
+        const restored = isTheme(saved) ? saved : readTheme();
+        if (saved === null) await invoke("save_theme", { theme: restored });
+        if (disposed) return;
+        localStorage.setItem(STORAGE_KEY, restored);
+        applyTheme(restored);
+        updateTheme(restored);
+      })
+      .catch(() => { if (!disposed) setError("Your saved theme could not be loaded."); })
+      .finally(() => { if (!disposed) setSaving(false); });
+    return () => { disposed = true; };
+  }, []);
 
   useEffect(() => {
     applyTheme(theme);
@@ -101,6 +123,7 @@ export function ThemeProvider({ children }: { children: ReactNode }) {
     setError(null);
 
     try {
+      await invoke("save_theme", { theme: nextTheme });
       localStorage.setItem(STORAGE_KEY, nextTheme);
     } catch {
       setError("Your theme preference could not be saved.");
@@ -119,6 +142,35 @@ export function ThemeProvider({ children }: { children: ReactNode }) {
       setSaving(false);
     }
   }
+
+  useEffect(() => {
+  let cancelled = false;
+  const currentWindow = getCurrentWindow();
+
+  async function updateWindowAppearance() {
+    // Make the native title bar match the app's selected theme.
+    await currentWindow.setTheme(theme);
+
+    const icon = await createWindowIcon(theme);
+
+    try {
+      if (!cancelled) {
+        await currentWindow.setIcon(icon);
+      }
+    } finally {
+      await icon.close();
+    }
+  }
+
+  void updateWindowAppearance().catch((error) => {
+    console.error("Could not update native window appearance:", error);
+  });
+
+  return () => {
+    cancelled = true;
+  };
+}, [theme]);
+
 
   return (
     <ThemeContext.Provider value={{ theme, saving, error, setTheme }}>

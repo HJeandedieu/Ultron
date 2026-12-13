@@ -35,3 +35,8 @@ backend/venv/
 
 /backend/build/
 /backend/dist/
+# Local build and packaging output
+/build/
+/backend/.build-venv/
+/backend/.venv/
+/release-artifacts/

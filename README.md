@@ -1,7 +1,168 @@
-# Tauri + React + Typescript
+# ULTRON
 
-This template should help get you started developing with Tauri, React and Typescript in Vite.
+Ultron is a local agent built to automate daily tasks. I built it to help me save time, avoid repetitive tasks, and focus on productivity.
 
-## Recommended IDE Setup
+For this release, Ultron includes:
 
-- [VS Code](https://code.visualstudio.com/) + [Tauri](https://marketplace.visualstudio.com/items?itemName=tauri-apps.tauri-vscode) + [rust-analyzer](https://marketplace.visualstudio.com/items?itemName=rust-lang.rust-analyzer)
+- System status checks showing CPU usage, RAM usage, and battery percentage when available.
+- Local app usage tracking with your consent.
+- Recorded app launches and foreground usage time.
+- Startup app suggestions based on recorded usage, with controls to approve, disable, or dismiss suggestions.
+- A dashboard with recent activity and command history.
+- A HUD window accessible through a global keyboard shortcut.
+- Light and dark themes with a saved preference.
+- Backend connection status and recovery controls.
+
+## Screenshots
+
+### Dashboard — Dark Theme
+
+![Ultron dashboard in dark mode](docs/screenshots/dashboard-dark.png)
+
+### Activity History
+
+![Locally stored activity history](docs/screenshots/activity-history.png)
+
+### Settings — Dark Theme
+
+![Appearance, tracking, and startup settings in dark mode](docs/screenshots/settings-dark.png)
+
+### Settings — Light Theme
+
+![Appearance, tracking, and startup settings in light mode](docs/screenshots/settings-light.png)
+
+### Dashboard — Light Theme
+
+![Ultron dashboard in light mode](docs/screenshots/dashboard-light.png)
+
+## Windows Release
+
+[Download Ultron for Windows](REPLACE_WITH_RELEASE_URL)
+
+## System Requirements
+
+- A Windows laptop or desktop.
+- Microsoft Edge WebView2 Runtime.
+- Supported Windows version: REPLACE_WITH_VERIFIED_WINDOWS_VERSION.
+- Installer architecture: REPLACE_WITH_VERIFIED_BUILD_ARCHITECTURE.
+
+## Architecture
+
+Ultron uses React and TypeScript for its interface, Tauri and Rust for the desktop application, and Python with FastAPI for the backend.
+
+Rust starts and manages the Python backend and provides the connection details to the interface. The interface communicates with the backend through an authenticated local API. Data is stored locally using SQLite.
+
+## Installation
+
+1. Download the Windows installer from the release link above.
+2. Run the `.exe` installer and follow the installation steps.
+3. Open Ultron from its installed shortcut or executable.
+4. Press **Ctrl + Shift + Space** to open the HUD.
+5. Enter `show system status` and submit the command.
+
+## Usage
+
+Press **Ctrl + Shift + Space** to show or hide the HUD while working in another application. Press **Esc** to hide the HUD without closing Ultron.
+
+Supported command examples:
+
+- `show system status`
+- `system status`
+
+To record app usage, open **Settings** and enable **Activity tracking**. You can disable it again using the same control.
+
+Startup suggestions appear after an app has at least five observed launches across three distinct days within the previous seven days. You can approve, disable, or dismiss suggestions through the dashboard. Approval currently saves a preference; it does not launch the app.
+
+Choose a light or dark theme in **Settings**. Your preference is saved on your device.
+
+Close the dashboard using its window close button to exit Ultron and shut down its backend.
+
+## Run from Source
+
+### Prerequisites
+
+Install:
+
+- Git.
+- Node.js with npm.
+- Python.
+- Rust with the MSVC toolchain.
+- Microsoft C++ Build Tools with the **Desktop development with C++** workload.
+- Microsoft Edge WebView2 Runtime.
+
+See the [Tauri Windows prerequisites](https://v2.tauri.app/start/prerequisites/) for Windows build-tool setup.
+
+The current development environment uses Python 3.13 and Node.js 24.
+
+### Setup
+
+Run these commands in PowerShell:
+
+```powershell
+git clone https://github.com/hjeandedieu/ultron.git
+cd ultron
+
+npm ci
+
+py -3.13 -m venv backend/venv
+.\backend\venv\Scripts\python.exe -m pip install -r backend/requirements.txt
+.\backend\venv\Scripts\python.exe -m pip install pyinstaller
+
+Push-Location backend
+.\venv\Scripts\python.exe -m PyInstaller --noconfirm ultron_backend.spec
+Pop-Location
+
+npm run tauri dev
+```
+
+Python dependencies are listed in `backend/requirements.txt`. Frontend dependencies are installed through npm, and Rust dependencies are managed through Cargo.
+
+Ultron starts the packaged backend and applies database migrations automatically.
+
+Once the application opens, press **Ctrl + Shift + Space** and enter `show system status`.
+
+Rebuild the Python bundle after changing backend code.
+
+## Privacy
+
+In this release, Ultron stores app usage data locally.
+
+App tracking requires your consent and can be disabled through the dashboard. Recorded information includes app names, executable paths, observed launches, and foreground usage time. Command and activity history are also stored locally.
+
+The local database is stored at:
+
+```text
+%APPDATA%\Ultron\ultron.db
+```
+
+The interface communicates with the Python backend on your own computer using an authenticated local connection.
+
+Disabling tracking stops further collection; it does not delete previously recorded data.
+
+## Known Limitations
+
+- System status is currently the only supported command type.
+- Command recognition uses a fixed vocabulary. Unfamiliar words or punctuation may cause an otherwise reasonable request to be rejected.
+- Startup suggestions require at least five observed launches across three distinct days within the previous seven days.
+- Startup controls currently save suggestions and approval preferences. Automatic app launching at Windows startup is not implemented.
+- App tracking only records activity while Ultron is running and tracking is enabled.
+- Apps that Windows prevents Ultron from inspecting may be missing from recorded usage.
+- Foreground usage tracking pauses when the session is locked or the user has been idle for five minutes.
+- Battery information is unavailable on systems without a detectable battery.
+- The global shortcut is fixed to **Ctrl + Shift + Space** and may conflict with another application.
+- The backend requires local port `8765` to be available.
+- The current backend implementation is Windows-specific.
+
+## Credits and AI Assistance
+
+Ultron is built with React, TypeScript, Tauri, Rust, FastAPI, SQLAlchemy, SQLite, and other open-source libraries.
+
+I used AI to help me understand unfamiliar concepts, investigate bugs, and work through implementation questions.
+
+## License
+
+Ultron is licensed under the [MIT License](LICENSE).
+
+## Feedback
+
+Report bugs or suggest improvements through [GitHub Issues](https://github.com/hjeandedieu/ultron/issues).
