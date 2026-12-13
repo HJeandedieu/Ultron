@@ -13,11 +13,13 @@ For this release, Ultron includes:
 - Light and dark themes with a saved preference.
 - Backend connection status and recovery controls.
 
-## Demo video
+## Website and demo
 
-[![Ultron demo video preview](docs/screenshots/dashboard-dark.png)](https://github.com/HJeandedieu/Ultron/releases/download/v0.1.0/ultron-v0.1.0-demo.mp4)
+[![Ultron demo video preview](docs/screenshots/dashboard-dark.png)](https://ultron-showcase.vercel.app/#demo)
 
-[Watch or download the 63-second demo (MP4, 2.2 MB)](https://github.com/HJeandedieu/Ultron/releases/download/v0.1.0/ultron-v0.1.0-demo.mp4). Reviewers on macOS, Linux, or other platforms can view it without installing the Windows app. Depending on your browser, the MP4 may download instead of playing inline.
+[Visit the Ultron showcase](https://ultron-showcase.vercel.app/) or [watch the 63-second demo inline](https://ultron-showcase.vercel.app/#demo). Reviewers on macOS, Linux, or other platforms can watch in their browser without downloading a file or installing the Windows app.
+
+The site is a showcase of the desktop release, not an interactive browser version. Native system monitoring, app tracking, and the global shortcut require the Windows app. An [MP4 download](https://github.com/HJeandedieu/Ultron/releases/download/v0.1.0/ultron-v0.1.0-demo.mp4) remains available in the release assets.
 
 The recording shows startup, dashboard navigation, light/dark themes, activity history, a system-status command through the HUD, and sidebar collapsing.
 

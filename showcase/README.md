@@ -2,6 +2,8 @@
 
 A standalone, dependency-free product site for the Windows desktop release. It uses actual app screenshots and a 63-second H.264 recording served as an inline HTML video. This is a showcase, not an interactive browser version of the native application.
 
+Live site: https://ultron-showcase.vercel.app/
+
 ## Local preview
 
 From the repository root:
