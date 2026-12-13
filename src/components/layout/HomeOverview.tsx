@@ -16,10 +16,7 @@ type LoadState<T> =
   | { status: "failed"; message: string };
 
 /* Shared loading logic for the two independent panels. */
-function useOverviewData<T>(
-  load: () => Promise<T[]>,
-  counter: number,
-) {
+function useOverviewData<T>(load: () => Promise<T[]>, counter: number) {
   const [state, setState] = useState<LoadState<T>>({
     status: "loading",
   });
@@ -93,8 +90,7 @@ export default function HomeOverview({
   );
 
   const approved = startupApps.filter(
-    (app) =>
-      app.suggestion_status === "approved" && app.is_auto_start,
+    (app) => app.suggestion_status === "approved" && app.is_auto_start,
   );
 
   return (
@@ -129,19 +125,15 @@ export default function HomeOverview({
               {activity.state.message}
             </p>
 
-            <Button
-              type="button"
-              variant="outline"
-              onClick={activity.refresh}
-            >
+            <Button type="button" variant="outline" onClick={activity.refresh}>
               <RefreshCw aria-hidden="true" />
               Retry
             </Button>
           </div>
         )}
 
-        {activity.state.status === "ready" && (
-          recent.length === 0 ? (
+        {activity.state.status === "ready" &&
+          (recent.length === 0 ? (
             <div className="space-y-1 py-4">
               <p className="font-medium">No activity yet</p>
               <p className="text-caption">
@@ -171,8 +163,7 @@ export default function HomeOverview({
                 </li>
               ))}
             </ul>
-          )
-        )}
+          ))}
       </section>
 
       <section
@@ -199,11 +190,7 @@ export default function HomeOverview({
               {startup.state.message}
             </p>
 
-            <Button
-              type="button"
-              variant="outline"
-              onClick={startup.refresh}
-            >
+            <Button type="button" variant="outline" onClick={startup.refresh}>
               <RefreshCw aria-hidden="true" />
               Retry
             </Button>
@@ -236,16 +223,14 @@ export default function HomeOverview({
                       {app.display_name}
                     </p>
                     <p className="text-caption">
-                      {app.launch_count_7d} launches across{" "}
-                      {app.active_days_7d} days in the last week
+                      {app.launch_count_7d} launches across {app.active_days_7d}{" "}
+                      days in the last week
                     </p>
                   </li>
                 ))}
               </ul>
             ) : (
-              <p className="text-caption">
-                No suggestions awaiting approval.
-              </p>
+              <p className="text-caption">No suggestions awaiting approval.</p>
             )}
 
             <p className="text-caption">

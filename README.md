@@ -37,14 +37,16 @@ For this release, Ultron includes:
 
 ## Windows Release
 
-[Download Ultron for Windows](REPLACE_WITH_RELEASE_URL)
+[Download Ultron v0.1.0 for Windows x64](https://github.com/hjeandedieu/ultron/releases/download/v0.1.0/Ultron_0.1.0_x64-setup.exe)
+
+This is the first public **pre-release**. See the [release notes and assets](https://github.com/hjeandedieu/ultron/releases/tag/v0.1.0) for changes, limitations, and the SHA256 checksum.
 
 ## System Requirements
 
-- A Windows laptop or desktop.
+- A Windows laptop or desktop with an Intel or AMD 64-bit processor (x64).
 - Microsoft Edge WebView2 Runtime.
-- Supported Windows version: REPLACE_WITH_VERIFIED_WINDOWS_VERSION.
-- Installer architecture: REPLACE_WITH_VERIFIED_BUILD_ARCHITECTURE.
+- Tested on Windows 11 x64. Other Windows versions and ARM64 installations have not been validated for v0.1.0.
+- Installer architecture: x64.
 
 ## Architecture
 
@@ -59,6 +61,12 @@ Rust starts and manages the Python backend and provides the connection details t
 3. Open Ultron from its installed shortcut or executable.
 4. Press **Ctrl + Shift + Space** to open the HUD.
 5. Enter `show system status` and submit the command.
+
+The installer is not code-signed, so Windows may show an unknown-publisher warning. Download it only from this repository's release page. To verify the downloaded installer in PowerShell, compare the following output with the release's `.sha256` file:
+
+```powershell
+Get-FileHash .\Ultron_0.1.0_x64-setup.exe -Algorithm SHA256
+```
 
 ## Usage
 
@@ -85,7 +93,7 @@ Install:
 
 - Git.
 - Node.js with npm.
-- Python.
+- Python 3.13.
 - Rust with the MSVC toolchain.
 - Microsoft C++ Build Tools with the **Desktop development with C++** workload.
 - Microsoft Edge WebView2 Runtime.
@@ -105,17 +113,18 @@ cd ultron
 npm ci
 
 py -3.13 -m venv backend/venv
-.\backend\venv\Scripts\python.exe -m pip install -r backend/requirements.txt
-.\backend\venv\Scripts\python.exe -m pip install pyinstaller
+.\backend\venv\Scripts\python.exe -m pip install -r backend/requirements-build.lock.txt
 
 Push-Location backend
-.\venv\Scripts\python.exe -m PyInstaller --noconfirm ultron_backend.spec
+.\venv\Scripts\python.exe -m PyInstaller --clean --noconfirm ultron_backend.spec
 Pop-Location
 
 npm run tauri dev
 ```
 
-Python dependencies are listed in `backend/requirements.txt`. Frontend dependencies are installed through npm, and Rust dependencies are managed through Cargo.
+Runtime Python dependencies are listed in `backend/requirements.txt`. The full packaging environment is pinned in `backend/requirements-build.lock.txt`. Frontend dependencies are installed through npm, and Rust dependencies are managed through Cargo.
+
+To build an installer, use `.\scripts\build-windows.ps1` from the repository root. See [Windows build and validation](docs/build-windows.md) for the complete procedure.
 
 Ultron starts the packaged backend and applies database migrations automatically.
 

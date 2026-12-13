@@ -16,7 +16,12 @@ const navigation = [
   { id: "settings", label: "Settings", icon: Settings },
 ] as const;
 
-export default function IconRail({ activePage, onNavigate, collapsed, onExpand }: IconRailProps) {
+export default function IconRail({
+  activePage,
+  onNavigate,
+  collapsed,
+  onExpand,
+}: IconRailProps) {
   return (
     <aside className="w-rail h-full shrink-0 border-r bg-sidebar">
       <nav
@@ -39,8 +44,8 @@ export default function IconRail({ activePage, onNavigate, collapsed, onExpand }
             aria-expanded={false}
             title="Expand sidebar"
             onClick={onExpand}
-            >
-              <PanelRight aria-hidden="true" />
+          >
+            <PanelRight aria-hidden="true" />
           </Button>
         )}
 

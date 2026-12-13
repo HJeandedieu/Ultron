@@ -39,7 +39,7 @@ export function useBackendEvents(onEvent?: (event: BackendEvent) => void) {
     let retryTimer: number | undefined;
     let deadlineTimer: number | undefined;
 
-    function disposeSocket(){
+    function disposeSocket() {
       window.clearTimeout(deadlineTimer);
 
       const previous = socket;
@@ -54,12 +54,12 @@ export function useBackendEvents(onEvent?: (event: BackendEvent) => void) {
       }
     }
 
-    function disconnect(message: string, retry = true){
+    function disconnect(message: string, retry = true) {
       if (cancelled) return;
-      
+
       disposeSocket();
       window.clearTimeout(retryTimer);
-      setStatus("disconnected")
+      setStatus("disconnected");
 
       if (!retry) {
         setError(message);
@@ -67,22 +67,16 @@ export function useBackendEvents(onEvent?: (event: BackendEvent) => void) {
       }
 
       const base = Math.min(30_000, 1000 * 2 ** attempts);
-      const delay = Math.min(
-        30_000,
-        base * (1 + Math.random() * 0.2),
-      );
+      const delay = Math.min(30_000, base * (1 + Math.random() * 0.2));
 
       attempts = Math.min(attempts + 1, 5);
 
-      setError(
-        `${message} Retrying in ${Math.ceil(delay / 1000)} seconds.`
-      );
+      setError(`${message} Retrying in ${Math.ceil(delay / 1000)} seconds.`);
 
       retryTimer = window.setTimeout(() => {
         void connect();
-      }, delay)
+      }, delay);
     }
-    
 
     function setDeadline(milliseconds: number, message: string) {
       window.clearTimeout(deadlineTimer);
@@ -110,10 +104,7 @@ export function useBackendEvents(onEvent?: (event: BackendEvent) => void) {
 
         let authenticated = false;
 
-        setDeadline(
-          10_000,
-          "Live updates could not connect or authenticate."
-        )
+        setDeadline(10_000, "Live updates could not connect or authenticate.");
         currentSocket.onopen = () => {
           if (cancelled || socket !== currentSocket) return;
 
@@ -155,7 +146,7 @@ export function useBackendEvents(onEvent?: (event: BackendEvent) => void) {
             attempts = 0;
             setError(null);
             setStatus("connected");
-            setDeadline(75_000, "Live updates stopped responding.")
+            setDeadline(75_000, "Live updates stopped responding.");
           }
 
           if (!authenticated) {
@@ -172,8 +163,8 @@ export function useBackendEvents(onEvent?: (event: BackendEvent) => void) {
         };
 
         currentSocket.onerror = () => {
-          if (!cancelled && socket == currentSocket){
-            setError("Live-update connection failed.")
+          if (!cancelled && socket == currentSocket) {
+            setError("Live-update connection failed.");
           }
         };
 
@@ -181,18 +172,15 @@ export function useBackendEvents(onEvent?: (event: BackendEvent) => void) {
           if (cancelled || socket !== currentSocket) return;
 
           if (event.code === 4401) {
-            disconnect(
-              "Authentication failed. Restart Ultron.",
-              false,
-            );
+            disconnect("Authentication failed. Restart Ultron.", false);
           } else if (event.code === 4403) {
             disconnect("The backend rejected this origin.", false);
           } else {
-            disconnect("Live updates disconnected")
+            disconnect("Live updates disconnected");
           }
         };
       } catch {
-        disconnect("Could not initialize live updates.")
+        disconnect("Could not initialize live updates.");
       }
     }
 
@@ -201,7 +189,7 @@ export function useBackendEvents(onEvent?: (event: BackendEvent) => void) {
     return () => {
       cancelled = true;
       window.clearTimeout(retryTimer);
-      disposeSocket()
+      disposeSocket();
     };
   }, []);
 

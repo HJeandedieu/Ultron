@@ -44,8 +44,7 @@ export function RecentActivity({ counter }: { counter: number }) {
           [...records].sort(
             (a, b) =>
               new Date(b.created_at).getTime() -
-                new Date(a.created_at).getTime() ||
-              b.id - a.id,
+                new Date(a.created_at).getTime() || b.id - a.id,
           ),
         );
 
@@ -58,9 +57,7 @@ export function RecentActivity({ counter }: { counter: number }) {
         setRequest({
           status: "failed",
           message:
-            error instanceof Error
-              ? error.message
-              : "Could not load activity.",
+            error instanceof Error ? error.message : "Could not load activity.",
         });
       });
 
@@ -148,7 +145,7 @@ export function RecentActivity({ counter }: { counter: number }) {
                 <summary className="cursor-pointer rounded-md py-4 hover:bg-muted/50">
                   <span className="ml-1 inline-flex w-[calc(100%-2rem)] flex-col gap-2 align-top sm:flex-row sm:items-start sm:justify-between sm:gap-4">
                     <span className="min-w-0 flex-1">
-                      <span className="block break-words font-medium">
+                      <span className="block wrap-break-word font-medium">
                         {item.summary}
                       </span>
 
@@ -169,7 +166,7 @@ export function RecentActivity({ counter }: { counter: number }) {
                 <div className="mb-4 rounded-lg bg-muted p-4">
                   <dl className="grid grid-cols-1 gap-1 text-sm sm:grid-cols-[auto_1fr] sm:gap-x-6 sm:gap-y-3">
                     <dt className="text-muted-foreground">Action</dt>
-                    <dd className="mb-2 break-words sm:mb-0">
+                    <dd className="mb-2 wrap-break-word sm:mb-0">
                       {formatAction(item.action_type)}
                     </dd>
 
@@ -185,9 +182,7 @@ export function RecentActivity({ counter }: { counter: number }) {
 
                     {item.error_code && (
                       <>
-                        <dt className="text-muted-foreground">
-                          Error code
-                        </dt>
+                        <dt className="text-muted-foreground">Error code</dt>
                         <dd className="mb-2 break-all font-mono text-xs sm:mb-0">
                           {item.error_code}
                         </dd>
@@ -197,8 +192,8 @@ export function RecentActivity({ counter }: { counter: number }) {
 
                   {item.status === "outcome_unknown" && (
                     <p className="mt-3 text-sm">
-                      Completion could not be confirmed. Check the result
-                      before repeating the command.
+                      Completion could not be confirmed. Check the result before
+                      repeating the command.
                     </p>
                   )}
 
@@ -209,17 +204,13 @@ export function RecentActivity({ counter }: { counter: number }) {
 
                     <dl className="mt-2 space-y-2 text-xs">
                       <div>
-                        <dt className="text-muted-foreground">
-                          Activity ID
-                        </dt>
+                        <dt className="text-muted-foreground">Activity ID</dt>
                         <dd>{item.id}</dd>
                       </div>
 
                       {item.command_id && (
                         <div>
-                          <dt className="text-muted-foreground">
-                            Command ID
-                          </dt>
+                          <dt className="text-muted-foreground">Command ID</dt>
                           <dd className="break-all font-mono">
                             {item.command_id}
                           </dd>
