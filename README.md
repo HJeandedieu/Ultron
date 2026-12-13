@@ -13,6 +13,14 @@ For this release, Ultron includes:
 - Light and dark themes with a saved preference.
 - Backend connection status and recovery controls.
 
+## Demo video
+
+[![Ultron demo video preview](docs/screenshots/dashboard-dark.png)](https://github.com/HJeandedieu/Ultron/releases/download/v0.1.0/ultron-v0.1.0-demo.mp4)
+
+[Watch or download the 63-second demo (MP4, 2.2 MB)](https://github.com/HJeandedieu/Ultron/releases/download/v0.1.0/ultron-v0.1.0-demo.mp4). Reviewers on macOS, Linux, or other platforms can view it without installing the Windows app. Depending on your browser, the MP4 may download instead of playing inline.
+
+The recording shows startup, dashboard navigation, light/dark themes, activity history, a system-status command through the HUD, and sidebar collapsing.
+
 ## Screenshots
 
 ### Dashboard — Dark Theme
